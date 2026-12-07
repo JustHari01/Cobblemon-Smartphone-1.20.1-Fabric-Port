@@ -1,4 +1,5 @@
 package com.nbp.cobblemon_smartphone.client.gui
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 
 import com.cobblemon.mod.common.CobblemonSounds
 import com.nbp.cobblemon_smartphone.client.keybind.SmartphoneKeybinds
@@ -57,13 +58,8 @@ object CallOverlay {
         guiGraphics.fill(panel.x1, panel.y1, panel.x2, panel.y2, colors.headerNavy)
         SocialUi.drawIcon(guiGraphics, SocialUi.Icon.PHONE, panel.x2 - PAD - 8, panel.y1 + PAD, colors.gold)
 
-        PlayerFaceRenderer.draw(
-            guiGraphics,
-            PlayerHeads.skinFor(CallState.otherUuid ?: return, CallState.otherName),
-            panel.x1 + PAD,
-            panel.y1 + PAD,
-            HEAD_SIZE
-        )
+        val skin = PlayerHeads.skinFor(CallState.otherUuid ?: return, CallState.otherName)
+        PlayerFaceRenderer.draw(guiGraphics, skin.texture, panel.x1 + PAD, panel.y1 + PAD, HEAD_SIZE)
         val textX = panel.x1 + PAD + HEAD_SIZE + 4
         guiGraphics.drawString(font, CallState.otherName, textX, panel.y1 + PAD, colors.textPrimary, false)
         guiGraphics.drawString(font, statusLine(), textX, panel.y1 + PAD + 10, colors.textMuted, false)
@@ -113,7 +109,7 @@ object CallOverlay {
     fun pressAnswer() {
         if (CallState.status != CallStatus.INCOMING) return
         val other = CallState.otherUuid ?: return
-        Minecraft.getInstance().player?.playSound(CobblemonSounds.GUI_CLICK, 0.5f, 1f)
+        Minecraft.getInstance().player?.playSound(SmartphoneSoundCompat.POKEDEX_CLICK, 0.5f, 1f)
         CallActionPacket(CallActionPacket.Action.ACCEPT, other).sendToServer()
     }
 
@@ -126,7 +122,7 @@ object CallOverlay {
         } else {
             CallActionPacket.Action.HANGUP
         }
-        Minecraft.getInstance().player?.playSound(CobblemonSounds.GUI_CLICK, 0.5f, 1f)
+        Minecraft.getInstance().player?.playSound(SmartphoneSoundCompat.POKEDEX_CLICK, 0.5f, 1f)
         CallActionPacket(action, other).sendToServer()
         CallState.reset()
     }
@@ -146,7 +142,7 @@ object CallOverlay {
         val panel = panelRect(minecraft.window.guiScaledWidth, minecraft.window.guiScaledHeight)
         val hit = buttons(panel).firstOrNull { it.rect.has(mx, my) } ?: return false
 
-        minecraft.player?.playSound(CobblemonSounds.GUI_CLICK, 0.5f, 1f)
+        minecraft.player?.playSound(SmartphoneSoundCompat.POKEDEX_CLICK, 0.5f, 1f)
         CallActionPacket(hit.action, other).sendToServer()
         // Decline/hang-up won't get an IN_CALL echo, so clear locally for a snappy dismiss; the
         // server's IDLE push reconciles. Accept keeps ringing state until the IN_CALL push lands.

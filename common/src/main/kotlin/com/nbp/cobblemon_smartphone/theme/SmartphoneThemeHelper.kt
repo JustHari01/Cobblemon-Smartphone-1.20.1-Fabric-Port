@@ -2,13 +2,14 @@ package com.nbp.cobblemon_smartphone.theme
 
 import com.nbp.cobblemon_smartphone.util.PreferencesSaver
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
+import com.nbp.cobblemon_smartphone.compat.itemstack.*
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 
 fun ItemStack.getTheme(): String? {
-    val customData = this.getTag() ?: return null
-    val tag = customData.copy()
+    val customData = this.get(DataComponents.CUSTOM_DATA) ?: return null
+    val tag = customData.copyTag()
     val theme = tag.getString(SmartphoneThemeHelper.THEME_TAG).takeIf { it.isNotBlank() }
     if (theme != null) return theme
     val wallpaper = tag.getString(SmartphoneThemeHelper.WALLPAPER_TAG).takeIf { it.isNotBlank() }
@@ -17,12 +18,12 @@ fun ItemStack.getTheme(): String? {
 }
 
 fun ItemStack.setTheme(themeId: String) {
-    val customData = this.getTag()
-    val tag = customData?.copy() ?: CompoundTag()
+    val customData = this.get(DataComponents.CUSTOM_DATA)
+    val tag = customData?.copyTag() ?: CompoundTag()
     tag.putString(SmartphoneThemeHelper.THEME_TAG, themeId)
     // Also store wallpaper tag for backward compatibility
     tag.putString(SmartphoneThemeHelper.WALLPAPER_TAG, themeId)
-    this.setTag(tag)
+    this.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
 }
 
 object SmartphoneThemeHelper {
@@ -71,6 +72,6 @@ object SmartphoneThemeHelper {
             return SmartphoneThemeRegistry.getTheme(preferred)
         }
 
-        return SmartphoneTheme.DEFAULT
+        return SmartphoneThemeRegistry.getTheme(SmartphoneTheme.DEFAULT_ID)
     }
 }

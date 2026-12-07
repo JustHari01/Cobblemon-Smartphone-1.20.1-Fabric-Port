@@ -79,9 +79,11 @@ object RequestThreadPageHandler : ServerNetworkPacketHandler<RequestThreadPagePa
         val candidates = if (beforeId <= 0L) all else all.filter { it.id < beforeId }
         val page = candidates.takeLast(pageSize)
 
+        val allowCustom = CobblemonSmartphone.config.social.allowCustomDisplayNames
+        val fallbackName = thread?.displayNameOf(otherUuid) ?: resolveName(server, otherUuid)
         ThreadPagePacket(
             otherUuid = otherUuid,
-            otherName = thread?.displayNameOf(otherUuid) ?: resolveName(server, otherUuid),
+            otherName = data.resolveDisplayName(otherUuid, fallbackName, allowCustom),
             messages = page,
             hasMore = candidates.size > page.size,
             append = beforeId > 0L
@@ -129,10 +131,18 @@ object SendDmHandler : ServerNetworkPacketHandler<SendDmPacket> {
             val target = server.playerList.getPlayer(packet.targetUuid)
             val targetName = target?.gameProfile?.name
                 ?: server.profileCache?.get(packet.targetUuid)?.orElse(null)?.name
+                ?: data.findProfile(packet.targetUuid)?.name?.takeIf { it.isNotBlank() }
                 ?: run {
                     result(player, packet, SocialMutationResultPacket.Status.INVALID_TARGET)
                     return@execute
                 }
+
+            val targetProfile = data.findProfile(packet.targetUuid)
+            if (targetProfile?.dmMutualOnly == true && !data.isMutualFollow(player.uuid, packet.targetUuid)) {
+                player.socialError("message.nbp.social.dm_mutual_only")
+                result(player, packet, SocialMutationResultPacket.Status.PRIVATE)
+                return@execute
+            }
 
             val attachment = resolveAttachment(player, packet)
             val photo = SocialPhotoManager.claim(player, packet.photoId)
@@ -144,12 +154,16 @@ object SendDmHandler : ServerNetworkPacketHandler<SendDmPacket> {
             val message = data.addMessage(player, packet.targetUuid, targetName, text, attachment, photo)
             lastMessage[player.uuid] = System.currentTimeMillis() / 1000
 
+            val allowCustom = CobblemonSmartphone.config.social.allowCustomDisplayNames
+            val targetDisplayName = data.resolveDisplayName(packet.targetUuid, targetName, allowCustom)
+            val senderDisplayName = data.resolveDisplayName(player.uuid, player.gameProfile.name, allowCustom)
+
             // Echo to the sender so their thread updates without a refetch...
-            NewDmPacket(packet.targetUuid, targetName, message).sendToPlayer(player)
+            NewDmPacket(packet.targetUuid, targetDisplayName, message).sendToPlayer(player)
             // ...and push to the recipient if they are online. Offline players simply pick it up
             // from the store on their next login, since it is already persisted.
             target?.let {
-                NewDmPacket(player.uuid, player.gameProfile.name, message).sendToPlayer(it)
+                NewDmPacket(player.uuid, senderDisplayName, message).sendToPlayer(it)
                 syncUnread(server, it)
             }
             data.threadSummaries(player.uuid, server).firstOrNull { it.otherUuid == packet.targetUuid }?.let {

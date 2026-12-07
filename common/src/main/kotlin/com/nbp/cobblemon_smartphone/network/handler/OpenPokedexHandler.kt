@@ -3,9 +3,9 @@ import com.nbp.cobblemon_smartphone.util.withColor
 
 import com.cobblemon.mod.common.api.net.ServerNetworkPacketHandler
 import com.nbp.cobblemon_smartphone.CobblemonSmartphone
-import com.nbp.cobblemon_smartphone.item.SmartphoneColor
 import com.nbp.cobblemon_smartphone.network.packet.OpenPokedexPacket
 import com.nbp.cobblemon_smartphone.network.packet.OpenPokeInfoScreenPacket
+import com.nbp.cobblemon_smartphone.item.SmartphoneColor
 import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
@@ -16,11 +16,11 @@ object OpenPokedexHandler : ServerNetworkPacketHandler<OpenPokedexPacket> {
 
     override fun handle(packet: OpenPokedexPacket, server: MinecraftServer, player: ServerPlayer) {
         server.execute {
-            execute(player, packet.color, isNativeAction = true)
+            execute(player, packet.type, isNativeAction = true)
         }
     }
 
-    fun execute(player: ServerPlayer, color: SmartphoneColor, isNativeAction: Boolean) {
+    fun execute(player: ServerPlayer, type: SmartphoneColor, isNativeAction: Boolean) {
         // Feature toggle and cooldown only apply to the native smartphone action;
         // datapack actions are independent and manage their own cooldown/requirements.
         if (isNativeAction && !CobblemonSmartphone.config.features.enablePokedex) {
@@ -52,6 +52,6 @@ object OpenPokedexHandler : ServerNetworkPacketHandler<OpenPokedexPacket> {
             buttonCooldowns[player.uuid] = now
         }
 
-        OpenPokeInfoScreenPacket().sendToPlayer(player)
+        OpenPokeInfoScreenPacket(type).sendToPlayer(player)
     }
 }

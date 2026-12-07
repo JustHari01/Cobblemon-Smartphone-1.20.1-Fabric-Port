@@ -1,4 +1,5 @@
 package com.nbp.cobblemon_smartphone.item
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 
 import com.cobblemon.mod.common.CobblemonSounds
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
@@ -15,7 +16,6 @@ import com.nbp.cobblemon_smartphone.energy.getMaxEnergy
 import com.nbp.cobblemon_smartphone.registry.CobblemonSmartphoneItems
 import com.nbp.cobblemon_smartphone.skin.SmartphoneSkinHelper
 import com.nbp.cobblemon_smartphone.upgrade.SimulatedItemUse
-import com.nbp.cobblemon_smartphone.upgrade.SmartphoneUpgradeRegistry
 import com.nbp.cobblemon_smartphone.upgrade.hasUpgrade
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper.getRotomAccessory
@@ -58,7 +58,7 @@ class SmartphoneItem(private val model: SmartphoneColor) : Item(Properties().sta
     }
 
     fun getHandModel(stack: ItemStack): ResourceLocation {
-        return SmartphoneSkinHelper.resolveHandModel(stack, model, stack.isRotomPhone())
+        return SmartphoneSkinHelper.resolveHandModel(stack, model, SmartphoneHelper.isRotomEnabled() && stack.isRotomPhone())
     }
 
 
@@ -84,16 +84,16 @@ class SmartphoneItem(private val model: SmartphoneColor) : Item(Properties().sta
     }
 
     override fun use(
-        level: Level?,
+        level: Level,
         player: Player,
         interactionHand: InteractionHand
     ): InteractionResultHolder<ItemStack> {
         val stack = player.getItemInHand(interactionHand)
-        val world = level ?: return InteractionResultHolder.fail(stack)
+        val rotomEnabled = SmartphoneHelper.isRotomEnabled(level.isClientSide)
 
         // Se estiver agachado e o smartphone for um Rotom Phone com acessório, remove o acessório e devolve
-        if (player.isCrouching && stack.isRotomPhone() && stack.getRotomAccessory() != null) {
-            if (!world.isClientSide) {
+        if (rotomEnabled && player.isCrouching && stack.isRotomPhone() && stack.getRotomAccessory() != null) {
+            if (!level.isClientSide) {
                 val returnedStack = SmartphoneHelper.createAccessoryStackFromPhone(stack)
                 stack.setRotomAccessory(null)
                 stack.setRibbonDyeColor(null)
@@ -102,7 +102,7 @@ class SmartphoneItem(private val model: SmartphoneColor) : Item(Properties().sta
                         player.drop(returnedStack, false)
                     }
                 }
-                world.playSound(
+                level.playSound(
                     null as Player?,
                     player.blockPosition(),
                     SoundEvents.SHEEP_SHEAR,
@@ -116,17 +116,17 @@ class SmartphoneItem(private val model: SmartphoneColor) : Item(Properties().sta
                     true
                 )
             }
-            return InteractionResultHolder.sidedSuccess(stack, world.isClientSide)
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide)
         }
 
         // Se for um Rotom Phone e estiver mirando em um Pokémon dentro do raio configurado:
-        if (stack.isRotomPhone()) {
-            val scanDist = if (world.isClientSide) {
+        if (rotomEnabled && stack.isRotomPhone()) {
+            val scanDist = if (level.isClientSide) {
                 SmartphoneClientItemHandler.getClientScanRadius()
             } else {
                 CobblemonSmartphone.config.rotom.scanRadius
             }
-            val canScanManual = if (world.isClientSide) {
+            val canScanManual = if (level.isClientSide) {
                 SmartphoneClientItemHandler.isClientManualScanEnabled()
             } else {
                 CobblemonSmartphone.config.rotom.enableManualScanPriority
@@ -135,18 +135,18 @@ class SmartphoneItem(private val model: SmartphoneColor) : Item(Properties().sta
             if (canScanManual) {
                 val targeted = com.nbp.cobblemon_smartphone.util.RotomScannerHelper.findTargetedPokemon(player, scanDist)
                 if (targeted != null && targeted.isAlive) {
-                    if (world.isClientSide) {
+                    if (level.isClientSide) {
                         SmartphoneClientItemHandler.sendScanPriorityPacket(targeted.id)
-                        player.playSound(CobblemonSounds.PC_ON, 0.7f, 1.2f)
+                        player.playSound(SmartphoneSoundCompat.POKEDEX_SCAN_OPEN, 0.7f, 1.2f)
                     } else if (player is ServerPlayer) {
                         com.nbp.cobblemon_smartphone.server.RotomAutoScannerManager.setPlayerPriorityTarget(player, targeted)
                     }
-                    return InteractionResultHolder.sidedSuccess(stack, world.isClientSide)
+                    return InteractionResultHolder.sidedSuccess(stack, level.isClientSide)
                 }
             }
         }
 
-        if (world.isClientSide) {
+        if (level.isClientSide()) {
             SmartphoneClientItemHandler.handleUseOnClient(player, model, stack)
         }
         return InteractionResultHolder.success(stack)
@@ -163,6 +163,9 @@ class SmartphoneItem(private val model: SmartphoneColor) : Item(Properties().sta
         }
 
         val level = player.level()
+        if (!SmartphoneHelper.isRotomEnabled(level.isClientSide)) {
+            return InteractionResult.PASS
+        }
         val heldStack = player.getItemInHand(usedHand)
 
         // Se o smartphone for um Rotom Phone: prioriza o escaneamento deste Pokémon!
@@ -176,7 +179,7 @@ class SmartphoneItem(private val model: SmartphoneColor) : Item(Properties().sta
             if (canScanManual && interactionTarget.isAlive) {
                 if (level.isClientSide) {
                     SmartphoneClientItemHandler.sendScanPriorityPacket(interactionTarget.id)
-                    player.playSound(CobblemonSounds.PC_ON, 0.7f, 1.2f)
+                    player.playSound(SmartphoneSoundCompat.POKEDEX_SCAN_OPEN, 0.7f, 1.2f)
                 } else if (player is ServerPlayer) {
                     com.nbp.cobblemon_smartphone.server.RotomAutoScannerManager.setPlayerPriorityTarget(player, interactionTarget)
                 }
@@ -298,7 +301,7 @@ class SmartphoneItem(private val model: SmartphoneColor) : Item(Properties().sta
         list: MutableList<Component>,
         tooltipFlag: TooltipFlag
     ) {
-        if (itemStack.isRotomPhone()) {
+        if (SmartphoneHelper.isRotomEnabled() && itemStack.isRotomPhone()) {
             val accessory = itemStack.getRotomAccessory()
             val genderText = when (accessory) {
                 "bow" -> Component.translatable("tooltip.cobblemon_smartphone.rotom_accessory.bow").withStyle(ChatFormatting.LIGHT_PURPLE)
@@ -336,15 +339,6 @@ class SmartphoneItem(private val model: SmartphoneColor) : Item(Properties().sta
                     "%,d".format(max)
                 ).withStyle(color)
             )
-        }
-
-        // Show installed upgrades
-        val upgrades = SmartphoneUpgradeRegistry.getInstalledUpgrades(itemStack)
-        for (upgrade in upgrades) {
-            val name = upgrade.displayName ?: Component.translatable(
-                "upgrade.cobblemon_smartphone.${upgrade.id}"
-            )
-            list.add(name.copy().withStyle(ChatFormatting.GREEN))
         }
     }
 }

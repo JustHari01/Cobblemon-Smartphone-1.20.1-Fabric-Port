@@ -1,4 +1,5 @@
 package com.nbp.cobblemon_smartphone.client.social
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 
 import com.cobblemon.mod.common.CobblemonSounds
 import com.nbp.cobblemon_smartphone.social.CallStatus
@@ -21,7 +22,7 @@ object CallClientTicker {
             CallStatus.INCOMING -> {
                 if (now - lastRing >= RING_INTERVAL_MS) {
                     lastRing = now
-                    player.playSound(CobblemonSounds.PC_ON, 0.6f, 1.5f)
+                    player.playSound(SmartphoneSoundCompat.POKEDEX_OPEN, 0.6f, 1.5f)
                 }
             }
             CallStatus.OUTGOING, CallStatus.IN_CALL, CallStatus.IDLE -> Unit

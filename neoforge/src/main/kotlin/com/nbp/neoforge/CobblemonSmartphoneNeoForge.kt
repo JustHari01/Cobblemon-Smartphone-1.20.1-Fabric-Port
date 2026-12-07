@@ -4,11 +4,13 @@ import com.nbp.cobblemon_smartphone.CobblemonSmartphone
 import com.nbp.cobblemon_smartphone.Implementation
 import com.nbp.cobblemon_smartphone.api.DatapackActionLoader
 import com.nbp.cobblemon_smartphone.client.ResourcePackActivationBehavior
+import com.nbp.cobblemon_smartphone.command.SmartphoneCommands
 import com.nbp.cobblemon_smartphone.command.SocialCommands
 import com.nbp.cobblemon_smartphone.compat.tomsstorage.TomsStorageRemoteSession
 import com.nbp.cobblemon_smartphone.network.packet.SyncActionOrderPacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncedActionData
 import com.nbp.cobblemon_smartphone.network.packet.SyncDatapackActionsPacket
+import com.nbp.cobblemon_smartphone.network.packet.SyncDatapackScreensPacket
 import com.nbp.cobblemon_smartphone.energy.ElectricPokemonCharger
 import com.nbp.cobblemon_smartphone.network.packet.SyncEnergyConfigPacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncHiddenActionsPacket
@@ -20,6 +22,7 @@ import com.nbp.cobblemon_smartphone.network.packet.SyncUnreadPacket
 import com.nbp.cobblemon_smartphone.network.packet.SocialCapabilitiesPacket
 import com.nbp.cobblemon_smartphone.registry.CobblemonSmartphoneGpsItems
 import com.nbp.cobblemon_smartphone.registry.CobblemonSmartphoneItems
+import com.nbp.cobblemon_smartphone.registry.CobblemonSmartphoneRecipeSerializers
 import com.nbp.cobblemon_smartphone.server.RotomServerManager
 import com.nbp.cobblemon_smartphone.social.CallManager
 import com.nbp.cobblemon_smartphone.social.SocialData
@@ -55,6 +58,7 @@ import net.neoforged.neoforge.common.NeoForge
 import com.nbp.neoforge.energy.SmartphoneNeoForgeEnergyStorage
 import net.neoforged.neoforge.event.AddPackFindersEvent
 import net.neoforged.neoforge.event.AddReloadListenerEvent
+import net.neoforged.neoforge.event.OnDatapackSyncEvent
 import net.neoforged.neoforge.event.RegisterCommandsEvent
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
@@ -88,21 +92,36 @@ class CobblemonSmartphoneNeoForge : Implementation {
                     def.requireUpgrade,
                     def.requireMod,
                     def.cooldownSeconds,
-                    def.patchouliBook
+                    def.patchouliBook,
+                    def.openScreen
                 )
             }
             SyncDatapackActionsPacket(data).sendToPlayer(player)
+            SyncDatapackScreensPacket(com.nbp.cobblemon_smartphone.ui.datapack.DatapackScreenLoader.getSyncPayloads())
+                .sendToPlayer(player)
             com.nbp.cobblemon_smartphone.network.packet.SyncSmartphoneSkinsPacket(
                 com.nbp.cobblemon_smartphone.skin.DatapackSkinLoader.getSkins()
             ).sendToPlayer(player)
             SyncActionOrderPacket(ActionOrderStorage.read(player)).sendToPlayer(player)
             SyncHiddenActionsPacket(HiddenActionsStorage.read(player)).sendToPlayer(player)
             SyncQuickActionsPacket(QuickActionBindingsStorage.read(player)).sendToPlayer(player)
+            com.nbp.cobblemon_smartphone.network.packet.SyncNotesPacket(
+                com.nbp.cobblemon_smartphone.util.NotesStorage.read(player)
+            ).sendToPlayer(player)
+            com.nbp.cobblemon_smartphone.network.packet.SyncPersonalCalendarPacket(
+                com.nbp.cobblemon_smartphone.calendar.CalendarPersonalStorage.read(player),
+                player.hasPermissions(com.nbp.cobblemon_smartphone.calendar.CalendarServerData.OP_PERMISSION_LEVEL)
+            ).sendToPlayer(player)
+            player.server?.let { srv ->
+                com.nbp.cobblemon_smartphone.network.packet.SyncServerCalendarPacket(
+                    com.nbp.cobblemon_smartphone.calendar.CalendarServerData.get(srv).listEvents()
+                ).sendToPlayer(player)
+            }
             // DMs received while offline are already persisted; this lights up the badge on login.
             player.server?.let { srv ->
                 SyncUnreadPacket(SocialData.get(srv).totalUnreadFor(player.uuid)).sendToPlayer(player)
             }
-            SyncSocialMutePacket(SocialMuteStorage.read(player)).sendToPlayer(player)
+            SyncSocialMutePacket(SocialMuteStorage.readPrefs(player)).sendToPlayer(player)
             SyncMutedPlayersPacket(MutedPlayersStorage.read(player).toList()).sendToPlayer(player)
             val savedTheme = ThemeStorage.read(player)
             if (savedTheme.isNotBlank()) {
@@ -120,7 +139,20 @@ class CobblemonSmartphoneNeoForge : Implementation {
             player.server?.let { CallManager.onLogout(it, player) }
             TomsStorageRemoteSession.onLogout(player)
             RotomServerManager.onPlayerDisconnect(player)
+            com.nbp.cobblemon_smartphone.server.RotomAutoScannerManager.clearPlayerCooldowns(player.uuid)
             com.nbp.cobblemon_smartphone.social.SmartphoneInteractionManager.onLogout(player)
+            com.nbp.cobblemon_smartphone.social.SocialPhotoManager.onPlayerDisconnect(player.uuid)
+            com.nbp.cobblemon_smartphone.network.handler.RequestGpsSearchHandler.cancelForPlayer(player.uuid)
+            com.nbp.cobblemon_smartphone.ui.datapack.DatapackScreenExecutor.onPlayerDisconnect(player.uuid)
+            com.nbp.cobblemon_smartphone.network.handler.ExecuteDatapackActionHandler.onPlayerDisconnect(player.uuid)
+        }
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStoppingEvent> { _ ->
+            com.nbp.cobblemon_smartphone.network.handler.RequestGpsSearchHandler.clearAll()
+            RotomServerManager.clearAll()
+            com.nbp.cobblemon_smartphone.server.RotomAutoScannerManager.clearAll()
+            com.nbp.cobblemon_smartphone.social.SocialPhotoManager.clearAll()
+            com.nbp.cobblemon_smartphone.ui.datapack.DatapackScreenExecutor.clearAll()
+            com.nbp.cobblemon_smartphone.network.handler.ExecuteDatapackActionHandler.clearAll()
         }
 
         // Close out the remote-access bypass once the remotely-opened Toms Storage terminal
@@ -129,6 +161,27 @@ class CobblemonSmartphoneNeoForge : Implementation {
         NeoForge.EVENT_BUS.addListener<PlayerContainerEvent.Close> { event ->
             val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
             TomsStorageRemoteSession.end(player)
+        }
+        NeoForge.EVENT_BUS.addListener<OnDatapackSyncEvent> { event ->
+            val actionData = DatapackActionLoader.getDefinitions().map { def ->
+                SyncedActionData(
+                    def.id,
+                    def.texture,
+                    def.hoverTexture,
+                    def.requireUpgrade,
+                    def.requireMod,
+                    def.cooldownSeconds,
+                    def.patchouliBook,
+                    def.openScreen
+                )
+            }
+            val screensPayload = com.nbp.cobblemon_smartphone.ui.datapack.DatapackScreenLoader.getSyncPayloads()
+            val skinsPayload = com.nbp.cobblemon_smartphone.skin.DatapackSkinLoader.getSkins()
+            event.relevantPlayers.forEach { player ->
+                SyncDatapackActionsPacket(actionData).sendToPlayer(player)
+                SyncDatapackScreensPacket(screensPayload).sendToPlayer(player)
+                com.nbp.cobblemon_smartphone.network.packet.SyncSmartphoneSkinsPacket(skinsPayload).sendToPlayer(player)
+            }
         }
         NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { event ->
             CallManager.tick(event.server)
@@ -148,12 +201,8 @@ class CobblemonSmartphoneNeoForge : Implementation {
     override fun registerItems() {
         with(MOD_BUS) {
             addListener<RegisterEvent> { event ->
-                event.register(CobblemonSmartphoneItems.resourceKey) { helper ->
+                event.register(Registries.ITEM) { helper ->
                     CobblemonSmartphoneItems.register { resourceLocation, item -> helper.register(resourceLocation, item) }
-                }
-            }
-            addListener<RegisterEvent> { event ->
-                event.register(CobblemonSmartphoneGpsItems.resourceKey) { helper ->
                     CobblemonSmartphoneGpsItems.register { resourceLocation, item -> helper.register(resourceLocation, item) }
                 }
             }
@@ -172,9 +221,20 @@ class CobblemonSmartphoneNeoForge : Implementation {
         }
     }
 
+    override fun registerRecipeSerializers() {
+        MOD_BUS.addListener<RegisterEvent> { event ->
+            event.register(Registries.RECIPE_SERIALIZER) { helper ->
+                CobblemonSmartphoneRecipeSerializers.register { resourceLocation, serializer ->
+                    helper.register(resourceLocation, serializer)
+                }
+            }
+        }
+    }
+
     override fun registerCommands() {
         NeoForge.EVENT_BUS.addListener<RegisterCommandsEvent> { event ->
             SocialCommands.register(event.dispatcher)
+            SmartphoneCommands.register(event.dispatcher)
         }
     }
 
@@ -185,6 +245,7 @@ class CobblemonSmartphoneNeoForge : Implementation {
     private fun onAddReloadListener(event: AddReloadListenerEvent) {
         event.addListener(DatapackActionLoader)
         event.addListener(com.nbp.cobblemon_smartphone.skin.DatapackSkinLoader)
+        event.addListener(com.nbp.cobblemon_smartphone.ui.datapack.DatapackScreenLoader)
     }
 
     private fun onAddPackFinders(event: AddPackFindersEvent) {

@@ -1,5 +1,6 @@
 package com.nbp.cobblemon_smartphone.compat.tomsstorage
 
+import com.nbp.cobblemon_smartphone.compat.itemstack.*
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
@@ -16,7 +17,7 @@ private const val LINK_KEY = "toms_storage"
  * components, so linking works without the mod on the compile/runtime classpath.
  */
 fun ItemStack.getTomsStorageLink(): Pair<ResourceKey<Level>, BlockPos>? {
-    val tag = this.getTag()?.copy() ?: return null
+    val tag = this.get(DataComponents.CUSTOM_DATA)?.copyTag() ?: return null
     if (!tag.contains(LINKS_TAG, CompoundTag.TAG_COMPOUND.toInt())) return null
     val links = tag.getCompound(LINKS_TAG)
     if (!links.contains(LINK_KEY, CompoundTag.TAG_COMPOUND.toInt())) return null
@@ -27,7 +28,7 @@ fun ItemStack.getTomsStorageLink(): Pair<ResourceKey<Level>, BlockPos>? {
 }
 
 fun ItemStack.setTomsStorageLink(dimension: ResourceKey<Level>, pos: BlockPos) {
-    val tag = this.getTag()?.copy() ?: CompoundTag()
+    val tag = this.get(DataComponents.CUSTOM_DATA)?.copyTag() ?: CompoundTag()
     val links = if (tag.contains(LINKS_TAG, CompoundTag.TAG_COMPOUND.toInt())) {
         tag.getCompound(LINKS_TAG)
     } else {
@@ -40,5 +41,5 @@ fun ItemStack.setTomsStorageLink(dimension: ResourceKey<Level>, pos: BlockPos) {
     link.putInt("z", pos.z)
     links.put(LINK_KEY, link)
     tag.put(LINKS_TAG, links)
-    this.setTag(tag)
+    this.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
 }

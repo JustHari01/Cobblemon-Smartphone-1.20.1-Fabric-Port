@@ -1,7 +1,10 @@
 package com.nbp.cobblemon_smartphone.util
 
+import com.cobblemon.mod.common.api.pokemon.stats.Stats
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
-import com.nbp.cobblemon_smartphone.social.SmartphoneDexData
+import com.cobblemon.mod.common.pokemon.Pokemon
+import com.nbp.cobblemon_smartphone.server.RotomResearchData
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.phys.HitResult
@@ -51,6 +54,12 @@ object RotomScannerHelper {
     /**
      * Checks if the given Pokémon is unregistered or has new Pokédex information for the player.
      */
-    fun isUnregisteredOrNewFor(dex: SmartphoneDexData, player: Player, entity: PokemonEntity): Boolean =
-        !dex.hasSeen(player.uuid, entity.pokemon.species.resourceIdentifier)
+    fun isUnregisteredOrNewFor(player: ServerPlayer, entity: PokemonEntity): Boolean =
+        !RotomResearchData.get(player.server).hasSeen(
+            player.uuid,
+            entity.pokemon.species.resourceIdentifier.toString()
+        )
+
+    fun getEffectiveBattleTotal(pokemon: Pokemon): Int =
+        Stats.PERMANENT.sumOf { stat -> pokemon.ivs.getOrDefault(stat) }
 }

@@ -5,14 +5,14 @@ import com.nbp.cobblemon_smartphone.rotom.RotomRadarConfig
 import com.nbp.cobblemon_smartphone.social.ReportTargetType
 import io.netty.buffer.Unpooled
 import net.minecraft.core.RegistryAccess
-import net.minecraft.network.FriendlyByteBuf
+import net.minecraft.network.RegistryFriendlyByteBuf
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class PacketSecurityAndFallbackTest {
 
-    private fun createBuf(): FriendlyByteBuf {
-        return FriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY)
+    private fun createBuf(): RegistryFriendlyByteBuf {
+        return RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY)
     }
 
     @Test

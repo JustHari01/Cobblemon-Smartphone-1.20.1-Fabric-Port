@@ -9,7 +9,7 @@ import net.minecraft.client.resources.model.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.profiling.ProfilerFiller;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -24,9 +24,8 @@ public abstract class ModelLoaderMixin {
     @Shadow
     public abstract UnbakedModel getModel(ResourceLocation resourceLocation);
 
-    @Shadow
-    @Final
-    private Map<ResourceLocation, UnbakedModel> topLevelModels;
+    @Invoker("loadTopLevel")
+    public abstract void smartphone$invokeLoadTopLevel(ModelResourceLocation modelId);
 
     @Inject(method = "<init>", at = @At("TAIL"))
     public void smartphone$init(
@@ -40,28 +39,24 @@ public abstract class ModelLoaderMixin {
         for (SmartphoneColor color : SmartphoneColor.getEntries()) {
             // Modelo 2D
             ResourceLocation inventoryLocation = color.getInventoryModelPath();
-            UnbakedModel unbakedInvModel = this.getModel(inventoryLocation);
             ModelResourceLocation inventoryModelId = new ModelResourceLocation(inventoryLocation, "inventory");
-            this.topLevelModels.put(inventoryModelId, unbakedInvModel);
+            this.smartphone$invokeLoadTopLevel(inventoryModelId);
 
             // Modelo 3D
             ResourceLocation handLocation = color.getHandModelPath();
-            UnbakedModel unbakedHandModel = this.getModel(handLocation);
             ModelResourceLocation handModelId = new ModelResourceLocation(handLocation, "inventory");
-            this.topLevelModels.put(handModelId, unbakedHandModel);
+            this.smartphone$invokeLoadTopLevel(handModelId);
 
             // Modelo 3D do Rotom para cada cor
             ResourceLocation rotomColorLocation = color.getRotomModelPath();
-            UnbakedModel unbakedRotomColorModel = this.getModel(rotomColorLocation);
             ModelResourceLocation rotomColorModelId = new ModelResourceLocation(rotomColorLocation, "inventory");
-            this.topLevelModels.put(rotomColorModelId, unbakedRotomColorModel);
+            this.smartphone$invokeLoadTopLevel(rotomColorModelId);
         }
 
         // Modelo 3D do Rotom base (original / fallback)
         ResourceLocation rotomLocation = new ResourceLocation("cobblemon_smartphone", "item/rotom");
-        UnbakedModel unbakedRotomModel = this.getModel(rotomLocation);
         ModelResourceLocation rotomModelId = new ModelResourceLocation(rotomLocation, "inventory");
-        this.topLevelModels.put(rotomModelId, unbakedRotomModel);
+        this.smartphone$invokeLoadTopLevel(rotomModelId);
 
         // Modelos customizados de skins/capinhas (Resource Packs + pasta smartphone_skins)
         Minecraft mc = Minecraft.getInstance();
@@ -69,9 +64,7 @@ public abstract class ModelLoaderMixin {
             SmartphoneSkinRegistry.reload(mc.getResourceManager());
         }
         for (ResourceLocation skinModelLoc : SmartphoneSkinRegistry.INSTANCE.getAllModelLocations()) {
-            UnbakedModel unbakedSkin = this.getModel(skinModelLoc);
-            unbakedSkin.resolveParents(this::getModel);
-            this.topLevelModels.put(new ModelResourceLocation(skinModelLoc, "inventory"), unbakedSkin);
+            this.smartphone$invokeLoadTopLevel(new ModelResourceLocation(skinModelLoc, "inventory"));
         }
         for (ResourceLocation jsonKey : jsonUnbakedModels.keySet()) {
             String path = jsonKey.getPath();
@@ -79,9 +72,7 @@ public abstract class ModelLoaderMixin {
                     && path.endsWith(".json")) {
                 String trimmed = path.substring("models/".length(), path.length() - ".json".length());
                 ResourceLocation modelLoc = new ResourceLocation(jsonKey.getNamespace(), trimmed);
-                UnbakedModel unbakedSkin = this.getModel(modelLoc);
-                unbakedSkin.resolveParents(this::getModel);
-                this.topLevelModels.put(new ModelResourceLocation(modelLoc, "inventory"), unbakedSkin);
+                this.smartphone$invokeLoadTopLevel(new ModelResourceLocation(modelLoc, "inventory"));
             }
         }
     }

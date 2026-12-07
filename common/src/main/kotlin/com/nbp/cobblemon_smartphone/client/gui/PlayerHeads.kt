@@ -4,6 +4,7 @@ import com.google.gson.JsonObject
 import com.mojang.authlib.GameProfile
 import com.mojang.authlib.properties.Property
 import net.minecraft.client.Minecraft
+import net.minecraft.client.resources.DefaultPlayerSkin
 import net.minecraft.resources.ResourceLocation
 import java.util.Base64
 import java.util.UUID
@@ -19,6 +20,8 @@ import java.util.UUID
  */
 object PlayerHeads {
 
+    data class AvatarSkin(val texture: ResourceLocation, val slim: Boolean)
+
     /** GameProfiles are cached because the skin lookup is called every frame, per visible head. */
     private val profiles = mutableMapOf<UUID, GameProfile>()
 
@@ -29,11 +32,13 @@ object PlayerHeads {
      *   [GameProfile] is pre-populated with a `textures` property so vanilla's [SkinManager] can
      *   download and cache it immediately instead of failing with a bare profile.
      */
-    fun skinFor(uuid: UUID, name: String, skinUrl: String? = null): ResourceLocation {
+    fun skinFor(uuid: UUID, name: String, skinUrl: String? = null): AvatarSkin {
         val minecraft = Minecraft.getInstance()
 
         // Online players are authoritative and already synced — no lookup needed.
-        minecraft.connection?.getPlayerInfo(uuid)?.let { return it.skinLocation }
+        minecraft.connection?.getPlayerInfo(uuid)?.let {
+            return AvatarSkin(it.skinLocation, it.modelName == "slim")
+        }
 
         val profile = if (skinUrl != null) {
             profilesWithSkin.getOrPut(uuid) {
@@ -44,7 +49,12 @@ object PlayerHeads {
         } else {
             profiles.getOrPut(uuid) { GameProfile(uuid, name) }
         }
-        return minecraft.skinManager.getInsecureSkinLocation(profile)
+        val texture = if (skinUrl != null) {
+            minecraft.skinManager.getInsecureSkinLocation(profile)
+        } else {
+            DefaultPlayerSkin.getDefaultSkin(uuid)
+        }
+        return AvatarSkin(texture, DefaultPlayerSkin.getSkinModelName(uuid) == "slim")
     }
 
     fun clear() {

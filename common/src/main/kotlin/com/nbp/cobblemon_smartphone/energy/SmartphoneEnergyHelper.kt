@@ -2,6 +2,7 @@ package com.nbp.cobblemon_smartphone.energy
 import com.nbp.cobblemon_smartphone.util.withColor
 
 import com.nbp.cobblemon_smartphone.CobblemonSmartphone
+import com.nbp.cobblemon_smartphone.compat.itemstack.*
 import com.nbp.cobblemon_smartphone.upgrade.hasUpgrade
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper.isRotomPhone
@@ -14,15 +15,15 @@ const val ENERGY_TAG = "cobblemon_smartphone:energy"
 const val EXTRA_CAPACITY_TAG = "cobblemon_smartphone:extra_energy_capacity"
 
 fun ItemStack.isInfiniteEnergy(): Boolean {
-    return this.isRotomPhone() && CobblemonSmartphone.config.rotom.infiniteEnergy
+    return SmartphoneHelper.isRotomEnabled() && this.isRotomPhone() && CobblemonSmartphone.config.rotom.infiniteEnergy
 }
 
 fun ItemStack.getEnergy(): Int {
     if (this.isInfiniteEnergy()) {
         return getMaxEnergy()
     }
-    val customData = this.getTag() ?: return 0
-    val tag = customData.copy()
+    val customData = this.get(DataComponents.CUSTOM_DATA) ?: return 0
+    val tag = customData.copyTag()
     return tag.getInt(ENERGY_TAG)
 }
 
@@ -37,9 +38,9 @@ fun ItemStack.getExtraCapacity(): Int {
     if (this.hasUpgrade("upgrade_battery_tier2")) extra += 5000
     if (this.hasUpgrade("upgrade_battery_tier3")) extra += 15000
 
-    val customData = this.getTag()
+    val customData = this.get(DataComponents.CUSTOM_DATA)
     if (customData != null) {
-        val tag = customData.copy()
+        val tag = customData.copyTag()
         if (tag.contains(EXTRA_CAPACITY_TAG, CompoundTag.TAG_INT.toInt())) {
             extra += tag.getInt(EXTRA_CAPACITY_TAG)
         }
@@ -50,10 +51,10 @@ fun ItemStack.getExtraCapacity(): Int {
 fun ItemStack.setEnergy(amount: Int) {
     val max = getMaxEnergy()
     val clamped = amount.coerceIn(0, max)
-    val customData = this.getTag()
-    val tag = customData?.copy() ?: CompoundTag()
+    val customData = this.get(DataComponents.CUSTOM_DATA)
+    val tag = customData?.copyTag() ?: CompoundTag()
     tag.putInt(ENERGY_TAG, clamped)
-    this.setTag(tag)
+    this.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
 }
 
 fun ItemStack.receiveEnergy(maxReceive: Int, simulate: Boolean = false, ignoreLimit: Boolean = false): Int {

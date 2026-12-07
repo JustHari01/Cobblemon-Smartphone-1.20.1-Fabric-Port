@@ -6,7 +6,7 @@ import com.nbp.cobblemon_smartphone.network.packet.OpenPatchouliBookPacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncDatapackActionsPacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncedActionData
 import io.netty.buffer.Unpooled
-import net.minecraft.network.FriendlyByteBuf
+import net.minecraft.network.RegistryFriendlyByteBuf
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -73,7 +73,7 @@ class PatchouliActionTest {
     @Test
     fun `open patchouli book packet encode and decode`() {
         val nettyBuf = Unpooled.buffer()
-        val buffer = FriendlyByteBuf(nettyBuf, net.minecraft.core.RegistryAccess.EMPTY)
+        val buffer = RegistryFriendlyByteBuf(nettyBuf, net.minecraft.core.RegistryAccess.EMPTY)
 
         val packetWithBook = OpenPatchouliBookPacket("test_mod:test_book")
         packetWithBook.encode(buffer)
@@ -85,7 +85,7 @@ class PatchouliActionTest {
     @Test
     fun `sync datapack actions packet preserves patchouli book`() {
         val nettyBuf = Unpooled.buffer()
-        val buffer = FriendlyByteBuf(nettyBuf, net.minecraft.core.RegistryAccess.EMPTY)
+        val buffer = RegistryFriendlyByteBuf(nettyBuf, net.minecraft.core.RegistryAccess.EMPTY)
 
         val actions = listOf(
             SyncedActionData(

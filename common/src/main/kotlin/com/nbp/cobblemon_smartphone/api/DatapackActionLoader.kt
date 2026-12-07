@@ -68,7 +68,19 @@ object DatapackActionLoader : PreparableReloadListener {
                         val definition = DatapackActionDefinition.GSON.fromJson(
                             element, DatapackActionDefinition::class.java
                         )
-                        if (definition != null && definition.id.isNotBlank()) {
+                        if (definition != null && !definition.id.isNullOrBlank()) {
+                            val tex = definition.texture
+                            val hoverTex = definition.hoverTexture
+                            if (tex.isNullOrBlank() || hoverTex.isNullOrBlank() ||
+                                net.minecraft.resources.ResourceLocation.tryParse(tex) == null ||
+                                net.minecraft.resources.ResourceLocation.tryParse(hoverTex) == null
+                            ) {
+                                CobblemonSmartphone.LOGGER.warn(
+                                    "Skipping datapack action '{}' from {}: invalid or missing texture/hover_texture ('{}', '{}')",
+                                    definition.id, resourceId, tex, hoverTex
+                                )
+                                continue
+                            }
                             if (definition.requireMod != null && !isModLoaded(definition.requireMod)) {
                                 CobblemonSmartphone.LOGGER.info(
                                     "Skipping datapack action '{}': required mod '{}' not loaded",
@@ -100,9 +112,10 @@ object DatapackActionLoader : PreparableReloadListener {
 
                             val hasKnownFunction = functions.any(DatapackActionFunction::isKnown)
                             val hasPatchouliBook = !patchouliBook.isNullOrBlank()
-                            if (commands.isEmpty() && !hasKnownFunction && useItems.isEmpty() && !hasPatchouliBook) {
+                            val hasOpenScreen = !definition.openScreen.isNullOrBlank()
+                            if (commands.isEmpty() && !hasKnownFunction && useItems.isEmpty() && !hasPatchouliBook && !hasOpenScreen) {
                                 CobblemonSmartphone.LOGGER.warn(
-                                    "Skipping datapack action '{}': no commands, known functions, use_items, or patchouli_book were defined",
+                                    "Skipping datapack action '{}': no commands, known functions, use_items, patchouli_book, or open_screen were defined",
                                     definition.id
                                 )
                                 continue

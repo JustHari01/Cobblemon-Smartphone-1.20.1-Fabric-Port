@@ -10,7 +10,6 @@ import com.nbp.cobblemon_smartphone.isModLoaded
 import com.nbp.cobblemon_smartphone.network.packet.OpenTomsStorageTerminalPacket
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
 import net.minecraft.core.Direction
-import net.minecraft.world.InteractionHand
 import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
@@ -104,7 +103,7 @@ object OpenTomsStorageTerminalHandler : ServerNetworkPacketHandler<OpenTomsStora
         val previousMenu = player.containerMenu
 
         TomsStorageRemoteSession.begin(player, dimension)
-        state.block.use(state, targetLevel, pos, player, InteractionHand.MAIN_HAND, hitResult)
+        state.use(targetLevel, player, net.minecraft.world.InteractionHand.MAIN_HAND, hitResult)
 
         // Opening failed (menu unchanged) - nothing left to keep the session open for.
         if (player.containerMenu === previousMenu) {

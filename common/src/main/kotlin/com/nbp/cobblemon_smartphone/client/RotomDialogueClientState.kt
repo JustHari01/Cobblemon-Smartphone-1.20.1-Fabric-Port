@@ -1,4 +1,5 @@
 package com.nbp.cobblemon_smartphone.client
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 
 import com.cobblemon.mod.common.CobblemonSounds
 import com.cobblemon.mod.common.pokemon.RenderablePokemon
@@ -85,7 +86,7 @@ object RotomDialogueClientState {
 
         current.isDismissing = true
         current.dismissStartTimeMs = System.currentTimeMillis()
-        player.playSound(CobblemonSounds.GUI_CLICK, 0.5f, 1.25f)
+        player.playSound(SmartphoneSoundCompat.POKEDEX_CLICK, 0.5f, 1.25f)
         // Informa o servidor imediatamente para replicar aos outros jogadores na sessão
         com.nbp.cobblemon_smartphone.network.packet.CloseRotomDialoguePacket().sendToServer()
     }
@@ -138,7 +139,7 @@ object RotomDialogueClientState {
         if (packet.scannerPlayerUuid == mc.player?.uuid) {
             val player = mc.player ?: return
             // Feedback sonoro amigável do Rotom ao entregar o relatório
-            player.playSound(CobblemonSounds.PC_CLICK, 0.75f, 1.15f)
+            player.playSound(SmartphoneSoundCompat.POKEDEX_SCAN_DETAIL, 0.75f, 1.15f)
         }
     }
 

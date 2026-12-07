@@ -1,5 +1,6 @@
 package com.nbp.cobblemon_smartphone.social
 
+import com.nbp.cobblemon_smartphone.CobblemonSmartphone
 import net.minecraft.network.FriendlyByteBuf
 import net.minecraft.server.MinecraftServer
 import java.util.UUID
@@ -23,8 +24,16 @@ data class SocialPostView(
     val likedByMe: Boolean,
     val skinUrl: String? = null,
     val commentCount: Int = 0,
-    val poll: SocialPollView? = null
+    val poll: SocialPollView? = null,
+    val authorStatus: String = "",
+    val authorDisplayName: String = ""
 ) {
+    val effectiveAuthorName: String
+        get() = authorDisplayName.ifBlank { authorName }
+
+    val hasCustomAuthorDisplayName: Boolean
+        get() = authorDisplayName.isNotBlank() && authorDisplayName != authorName
+
     fun encode(buffer: FriendlyByteBuf) {
         buffer.writeVarLong(id)
         buffer.writeUUID(authorUuid)
@@ -65,23 +74,31 @@ data class SocialPostView(
         buffer.writeVarInt(commentCount)
         buffer.writeBoolean(poll != null)
         poll?.encode(buffer)
+        buffer.writeUtf(authorStatus)
+        buffer.writeUtf(authorDisplayName, 64)
     }
 
     companion object {
-        fun of(post: SocialPost, viewer: UUID, server: MinecraftServer? = null): SocialPostView = SocialPostView(
-            id = post.id,
-            authorUuid = post.authorUuid,
-            authorName = post.authorName,
-            text = post.text,
-            timestamp = post.timestamp,
-            attachment = post.attachment,
-            photo = post.photo,
-            likeCount = post.likes.size,
-            likedByMe = post.isLikedBy(viewer),
-            skinUrl = server?.let { SkinUrlResolver.resolve(it, post.authorUuid) },
-            commentCount = post.comments.size,
-            poll = post.poll?.let { SocialPollView.of(it, viewer) }
-        )
+        fun of(post: SocialPost, viewer: UUID, server: MinecraftServer? = null): SocialPostView {
+            val authorProfile = server?.let { SocialData.get(it).findProfile(post.authorUuid) }
+            val allowCustom = server == null || CobblemonSmartphone.config.social.allowCustomDisplayNames
+            return SocialPostView(
+                id = post.id,
+                authorUuid = post.authorUuid,
+                authorName = post.authorName,
+                text = post.text,
+                timestamp = post.timestamp,
+                attachment = post.attachment,
+                photo = post.photo,
+                likeCount = post.likes.size,
+                likedByMe = post.isLikedBy(viewer),
+                skinUrl = server?.let { SkinUrlResolver.resolve(it, post.authorUuid) },
+                commentCount = post.comments.size,
+                poll = post.poll?.let { SocialPollView.of(it, viewer) },
+                authorStatus = authorProfile?.status ?: "",
+                authorDisplayName = if (allowCustom) authorProfile?.displayName ?: "" else ""
+            )
+        }
 
         fun decode(buffer: FriendlyByteBuf): SocialPostView {
             val id = buffer.readVarLong()
@@ -113,6 +130,8 @@ data class SocialPostView(
             val skinUrl = if (buffer.readBoolean()) buffer.readUtf() else null
             val commentCount = buffer.readVarInt()
             val poll = if (buffer.readBoolean()) SocialPollView.decode(buffer) else null
+            val authorStatus = buffer.readUtf()
+            val authorDisplayName = buffer.readUtf(64)
             return SocialPostView(
                 id = id,
                 authorUuid = authorUuid,
@@ -125,7 +144,9 @@ data class SocialPostView(
                 likedByMe = likedByMe,
                 skinUrl = skinUrl,
                 commentCount = commentCount,
-                poll = poll
+                poll = poll,
+                authorStatus = authorStatus,
+                authorDisplayName = authorDisplayName
             )
         }
     }

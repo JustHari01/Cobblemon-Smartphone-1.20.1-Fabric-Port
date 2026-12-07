@@ -1,4 +1,5 @@
 package com.nbp.cobblemon_smartphone.client.gui
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 import com.nbp.cobblemon_smartphone.util.withColor
 
 import com.cobblemon.mod.common.api.gui.blitk
@@ -50,7 +51,7 @@ class SmartphoneScreen(
     override fun init() {
         screenX = (width - GUI_WIDTH) / 2
         screenY = (height - GUI_HEIGHT) / 2
-        PokedexAction.requestedColor = color
+        PokedexAction.requestedPokedexType = color
         minecraft?.resourceManager?.let { SmartphoneThemeRegistry.ensureLoaded(it) }
         // Set context so isEnabled() checks THIS smartphone's upgrades
         SmartphoneHelper.contextSmartphone = smartphoneStack
@@ -90,18 +91,17 @@ class SmartphoneScreen(
         pagedActions().forEachIndexed { index, action ->
             val (x, y) = getButtonPosition(index)
             val hovered = isHovered(mouseX, mouseY, x, y)
-            val texture = if (hovered) {
-                theme.getAppHoverIcon(action.id, action.hoverTexture)
-            } else {
-                theme.getAppIcon(action.id, action.texture)
-            }
-            blitk(
-                matrixStack = matrices,
-                texture = texture,
+            com.nbp.cobblemon_smartphone.theme.SmartphoneAppIconRenderer.render(
+                guiGraphics = guiGraphics,
+                theme = theme,
+                actionId = action.id,
+                defaultTexture = action.texture,
+                defaultHoverTexture = action.hoverTexture,
                 x = screenX + x,
                 y = screenY + y,
                 width = BUTTON_WIDTH,
-                height = BUTTON_HEIGHT
+                height = BUTTON_HEIGHT,
+                hovered = hovered
             )
             renderBadge(guiGraphics, action.badgeCount(), x, y, theme)
         }
@@ -159,16 +159,12 @@ class SmartphoneScreen(
         return super.mouseClicked(mouseX, mouseY, button)
     }
 
-    override fun mouseScrolled(
-        mouseX: Double,
-        mouseY: Double,
-        scrollAmount: Double
-    ): Boolean {
-        if (maxPage == 0 || scrollAmount == 0.0) {
-            return super.mouseScrolled(mouseX, mouseY, scrollAmount)
+    override fun mouseScrolled(mouseX: Double, mouseY: Double, verticalAmount: Double): Boolean {
+        if (maxPage == 0 || verticalAmount == 0.0) {
+            return super.mouseScrolled(mouseX, mouseY, verticalAmount)
         }
 
-        return changePage(if (scrollAmount < 0.0) 1 else -1)
+        return changePage(if (verticalAmount < 0.0) 1 else -1)
     }
 
     private fun changePage(offset: Int): Boolean {
@@ -208,7 +204,7 @@ class SmartphoneScreen(
     }
 
     private fun playClickSound() {
-        Minecraft.getInstance().player?.playSound(CobblemonSounds.GUI_CLICK, 0.5f, 1f)
+        Minecraft.getInstance().player?.playSound(SmartphoneSoundCompat.POKEDEX_CLICK, 0.5f, 1f)
     }
 
     /** Notification badge on an app icon's top-right corner. Nothing is drawn when [count] is 0. */

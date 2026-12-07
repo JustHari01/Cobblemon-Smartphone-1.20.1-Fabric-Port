@@ -50,6 +50,17 @@ repositories {
     }
 }
 
+// Refined Storage has no Fabric release for Minecraft 1.20.1. Keep the original optional
+// integration source in the repository, but exclude its 2.x API bridge from this target build.
+sourceSets {
+    main {
+        kotlin {
+            exclude '**/compat/refinedstorage/RefinedStorageAccessImpl.kt'
+            exclude '**/compat/refinedstorage/RefinedStorageLink.kt'
+        }
+    }
+}
+
 dependencies {
     modImplementation "net.fabricmc:fabric-loader:$rootProject.fabric_loader_version"
     modImplementation "net.fabricmc:fabric-language-kotlin:$rootProject.fabric_kotlin_version"
@@ -68,24 +79,15 @@ dependencies {
 
     // Accessories - Optional dependency (cross-loader). Compile against the API only;
     // local runtime lets us test in dev. End users get Accessories from their modpack.
-    modCompileOnly("maven.modrinth:accessories:${rootProject.accessories_version}-fabric") {
+    modCompileOnly("io.wispforest:accessories-fabric:${rootProject.accessories_version}") {
         exclude group: "net.fabricmc.fabric-api"
     }
-    modLocalRuntime("maven.modrinth:accessories:${rootProject.accessories_version}-fabric") {
+    modLocalRuntime("io.wispforest:accessories-fabric:${rootProject.accessories_version}") {
         exclude group: "net.fabricmc.fabric-api"
     }
-    // Accessories 1.20.1 declares owo-lib as a CurseForge dependency but its Fabric metadata
-    // does not load it; provide the matching 1.20 runtime library in the isolated dev server.
-    modLocalRuntime "maven.modrinth:owo-lib:0.11.2+1.20"
-    // This Accessories build also references Endec directly without embedding the library.
-    runtimeOnly "io.wispforest:endec:0.1.8"
-    runtimeOnly "io.wispforest.endec:gson:0.1.5"
-    runtimeOnly "io.wispforest.endec:netty:0.1.4"
-    // owo-lib (Accessories' own dependency) jar-in-jars Cardinal Components API, but only the
-    // base/entity modules - some loaded mod's component-initializer class implements both
-    // EntityComponentInitializer and BlockComponentInitializer, so the block module's class must
-    // also be resolvable at runtime or CCA's entity-plugin init throws NoClassDefFoundError.
-    modLocalRuntime "dev.onyxstudios.cardinal-components-api:cardinal-components-block:5.2.0"
+    // Accessories' owo-lib brings Cardinal Components API 5.x for Minecraft 1.20.1. Include its
+    // matching block module so mixed entity/block component initializers resolve on the test server.
+    modLocalRuntime "dev.onyxstudios.cardinal-components-api:cardinal-components-block:5.2.3"
 
     // Simple Voice Chat - Optional dependency. Compile against the loader-agnostic API only; nothing
     // is bundled. To exercise voice in dev, drop the SVC jar into fabric/run/mods manually — it is
@@ -102,11 +104,14 @@ dependencies {
     modLocalRuntime("maven.modrinth:toms-storage:${rootProject.toms_storage_version}-fabric") {
         exclude group: "net.fabricmc.fabric-api"
     }
-    // Cloth Config is a compatible optional dependency for Toms Storage and development runs.
+    // Cloth Config - Toms Storage's own config system (com.tom.storagemod.Config implements
+    // ConfigData) is jar-in-jar bundled inside its mod jar for runtime, but that doesn't make
+    // the classes resolvable to our compiler; needed only so MixinStorageTerminalBlockEntity's
+    // beacon-tier reads compile. Version matches Tom's Storage 1.20.1/Fabric.
     modCompileOnly "me.shedaniel.cloth:cloth-config-fabric:${rootProject.cloth_config_version}"
     modLocalRuntime "me.shedaniel.cloth:cloth-config-fabric:${rootProject.cloth_config_version}"
 
-    // Team Reborn Energy powers the Fabric item energy capability bridge.
+    // The Smartphone energy bridge uses TeamReborn's public Fabric API; nothing is bundled.
     modCompileOnly "teamreborn:energy:${rootProject.teamreborn_energy_version}"
     modLocalRuntime "teamreborn:energy:${rootProject.teamreborn_energy_version}"
 

@@ -64,7 +64,7 @@ object OpenPCHandler : ServerNetworkPacketHandler<OpenPCPacket> {
 
         val pc = player.pc()
         PCLinkManager.addLink(player.uuid, pc)
-        com.cobblemon.mod.common.net.messages.client.storage.pc.OpenPCPacket(player.uuid).sendToPlayer(player)
+        com.cobblemon.mod.common.net.messages.client.storage.pc.OpenPCPacket(pc.uuid).sendToPlayer(player)
     }
 }
 

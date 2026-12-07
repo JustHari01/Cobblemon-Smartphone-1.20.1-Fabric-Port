@@ -14,7 +14,8 @@ import com.cobblemon.mod.common.api.spawning.CobblemonSpawnPools
 import com.cobblemon.mod.common.api.spawning.TimeRange
 import com.cobblemon.mod.common.api.spawning.condition.SpawningCondition
 import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnDetail
-import com.cobblemon.mod.common.pokemon.evolution.requirements.*
+import com.cobblemon.mod.common.Cobblemon
+import com.nbp.cobblemon_smartphone.CobblemonSmartphone
 import net.minecraft.resources.ResourceLocation
 
 object PokeInfoDataProvider {
@@ -98,13 +99,15 @@ object PokeInfoDataProvider {
         "gen1", "gen2", "gen3", "gen4", "gen5", "gen6", "gen7", "gen7b", "gen8", "gen8a", "gen9"
     )
 
-    fun isCanonicalSpecies(labels: Collection<String>): Boolean {
-        val hasGen = labels.any { it in CANONICAL_GEN_LABELS }
-        val isBetaOrCustom = labels.any { it.contains("beta", ignoreCase = true) }
+    fun isCanonicalSpecies(labels: Collection<String?>?): Boolean {
+        if (labels.isNullOrEmpty()) return false
+        val hasGen = labels.any { it != null && it in CANONICAL_GEN_LABELS }
+        val isBetaOrCustom = labels.any { it != null && it.contains("beta", ignoreCase = true) }
         return hasGen && !isBetaOrCustom
     }
 
-    fun isCanonicalSpecies(species: Species): Boolean = isCanonicalSpecies(species.labels)
+    fun isCanonicalSpecies(species: Species): Boolean =
+        runCatching { isCanonicalSpecies(species.labels) }.getOrDefault(false)
 
     fun findSpecies(speciesId: String): Species? {
         val trimmed = speciesId.trim()
@@ -151,15 +154,37 @@ object PokeInfoDataProvider {
             val isCanonical: Boolean
         )
 
-        return PokemonSpecies.implemented.map { species ->
-            val info = SpeciesInfo(
-                speciesId = species.resourceIdentifier.toString(),
-                name = species.name,
-                dexNumber = species.nationalPokedexNumber,
-                primaryType = species.primaryType.name,
-                secondaryType = species.secondaryType?.name
-            )
-            SortableSpecies(info, isCanonicalSpecies(species))
+        val implemented = PokemonSpecies.implemented
+        var skipped = 0
+
+        val result = implemented.mapNotNull { species ->
+            runCatching {
+                val speciesId = species.resourceIdentifier?.toString()?.takeIf { it.isNotBlank() }
+                    ?: return@runCatching null
+                val name = (species.name as String?)?.takeIf { it.isNotBlank() }
+                    ?: species.resourceIdentifier.path
+                val primaryType = runCatching { (species.primaryType as Any?)?.let { species.primaryType.name } }
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "normal"
+                val secondaryType = runCatching { species.secondaryType?.name }
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                val info = SpeciesInfo(
+                    speciesId = speciesId,
+                    name = name,
+                    dexNumber = species.nationalPokedexNumber,
+                    primaryType = primaryType,
+                    secondaryType = secondaryType
+                )
+                SortableSpecies(info, isCanonicalSpecies(species))
+            }.onFailure { e ->
+                skipped++
+                if (skipped <= 10) {
+                    val id = runCatching { species.resourceIdentifier?.toString() }.getOrNull() ?: "<unknown>"
+                    CobblemonSmartphone.LOGGER.warn("[PokeInfo] Skipping malformed species '{}'", id, e)
+                }
+            }.getOrNull()
         }.sortedWith(
             compareBy<SortableSpecies> {
                 if (it.info.dexNumber > 0) it.info.dexNumber else Int.MAX_VALUE
@@ -171,6 +196,15 @@ object PokeInfoDataProvider {
                 it.info.speciesId
             }
         ).map { it.info }
+
+        if (skipped > 0) {
+            CobblemonSmartphone.LOGGER.warn(
+                "[PokeInfo] Skipped {} malformed species out of {} implemented",
+                skipped,
+                implemented.size
+            )
+        }
+        return result
     }
 
     fun search(query: String): List<SpeciesInfo> {
@@ -202,7 +236,18 @@ object PokeInfoDataProvider {
         val species = findSpecies(speciesId) ?: return emptyList()
         return (listOf(species.standardForm) + species.forms)
             .distinctBy { it.name.lowercase() }
-            .map { buildDetail(species, it.name) }
+            .mapNotNull { form ->
+                runCatching { buildDetail(species, form.name) }
+                    .onFailure { e ->
+                        CobblemonSmartphone.LOGGER.warn(
+                            "[PokeInfo] Skipping malformed form '{}' for species '{}'",
+                            form.name,
+                            species.resourceIdentifier,
+                            e
+                        )
+                    }
+                    .getOrNull()
+            }
     }
 
     fun getAllDetails(dexNumber: Int): List<SpeciesDetail> {
@@ -292,8 +337,13 @@ object PokeInfoDataProvider {
             speciesId = species.resourceIdentifier.toString(),
             name = species.name,
             dexNumber = species.nationalPokedexNumber,
-            primaryType = f.primaryType.name,
-            secondaryType = f.secondaryType?.name,
+            primaryType = runCatching { (f.primaryType as Any?)?.let { f.primaryType.name } }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: "normal",
+            secondaryType = runCatching { f.secondaryType?.name }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() },
             height = f.height,
             weight = f.weight,
             baseStats = StatsInfo(
@@ -320,12 +370,13 @@ object PokeInfoDataProvider {
             baseExp = f.baseExperienceYield,
             growthRate = f.experienceGroup.name,
             baseFriendship = f.baseFriendship,
-            eggGroups = f.eggGroups.map { it.name.lowercase().replace("_", "") },
+            eggGroups = f.eggGroups.map { eggGroupDisplayName(it.name) },
             eggCycles = species.eggCycles,
             maleRatio = f.maleRatio,
             spawnEntries = matchingSpawnDetails.map { it.toSpawnEntryData() },
             spawnBiomes = matchingSpawnDetails
-                .flatMap { detail -> detail.conditions.flatMap { condition -> condition.biomes.orEmpty().map(::registryLikeToString) } }
+                .flatMap { detail -> detail.conditions.flatMap { it.biomes.orEmpty() } }
+                .map { registryLikeToString(it) }
                 .distinct(),
             availableForms = allForms,
             selectedForm = f.name
@@ -334,14 +385,9 @@ object PokeInfoDataProvider {
 
     private fun buildEvoMethod(evo: Evolution): List<LocalizedText> {
         val baseMethod = when (evo) {
-            is LevelUpEvolution -> {
-                val level = evo.requirements.filterIsInstance<LevelRequirement>().firstOrNull()?.minLevel
-                if (level != null && level > 1) {
-                    localized("evolution.level", level)
-                } else {
-                    localized("evolution.level_up")
-                }
-            }
+            // Cobblemon 1.20.1 exposes evolution requirements as opaque predicates, so the
+            // minimum level is not available through its public API.
+            is LevelUpEvolution -> localized("evolution.level_up")
 
             is TradeEvolution -> localized("evolution.trade")
             is ItemInteractionEvolution -> extractItemName(evo)
@@ -349,128 +395,32 @@ object PokeInfoDataProvider {
             else -> localized("evolution.special")
         }
 
-        return listOf(baseMethod) + buildExtraConditions(evo)
-    }
-
-    private fun buildExtraConditions(evo: Evolution): List<LocalizedText> {
-        val conditions = mutableListOf<LocalizedText>()
-
-        for (req in evo.requirements) {
-            when (req) {
-                is LevelRequirement -> Unit // already represented by the base method
-                is FriendshipRequirement -> {
-                    conditions.add(
-                        if (req.amount > 0) localized("evolution.requirement.friendship", req.amount)
-                        else localized("evolution.friendship")
-                    )
-                }
-
-                is TimeRangeRequirement -> {
-                    conditions.add(timeRangeToName(req.range))
-                }
-
-                is HeldItemRequirement -> conditions.add(
-                    extractItemPredicateName(req.itemCondition)
-                        ?: localized("evolution.requirement.held_item")
-                )
-                is MoveSetRequirement -> conditions.add(localized("evolution.requirement.move", moveArg(req.move.name)))
-                is MoveTypeRequirement -> conditions.add(localized("evolution.requirement.move_type", typeArg(req.type.name)))
-                is WeatherRequirement -> {
-                    if (req.isThundering == true) conditions.add(localized("evolution.requirement.thunder"))
-                    else if (req.isRaining == true) conditions.add(localized("evolution.requirement.rain"))
-                    else if (req.isRaining == false) conditions.add(localized("evolution.requirement.no_rain"))
-                }
-                is BiomeRequirement -> {
-                    req.biomeCondition?.let { conditions.add(localized("evolution.requirement.biome", registryLikeToString(it))) }
-                    req.biomeAnticondition?.let { conditions.add(localized("evolution.requirement.not_biome", registryLikeToString(it))) }
-                }
-                is StructureRequirement -> {
-                    req.structureCondition?.let { conditions.add(localized("evolution.requirement.structure", registryLikeToString(it))) }
-                    req.structureAnticondition?.let { conditions.add(localized("evolution.requirement.not_structure", registryLikeToString(it))) }
-                }
-                is PlayerHasAdvancementRequirement -> conditions.add(localized("evolution.requirement.advancement", req.requiredAdvancement.path))
-                is PartyMemberRequirement -> conditions.add(describePartyRequirement(req))
-                is PokemonPropertiesRequirement -> conditions.add(describePropertiesRequirement(req))
-                is AttackDefenceRatioRequirement -> conditions.add(
-                    localized("evolution.requirement.stat_ratio.${req.ratio.name.lowercase()}")
-                )
-                is MoonPhaseRequirement -> conditions.add(localized("evolution.requirement.moon", req.moonPhase.name.lowercase()))
-                is WorldRequirement -> conditions.add(localized("evolution.requirement.world", req.identifier))
-                is UseMoveRequirement -> conditions.add(
-                    localized("evolution.requirement.use_move", moveArg(req.move.name), req.amount)
-                )
-                is DefeatRequirement -> conditions.add(describeDefeatRequirement(req))
-                is BlocksTraveledRequirement -> conditions.add(localized("evolution.requirement.blocks", req.amount))
-                is DamageTakenRequirement -> conditions.add(localized("evolution.requirement.damage", req.amount))
-                is RecoilRequirement -> conditions.add(localized("evolution.requirement.recoil", req.amount))
-                is BattleCriticalHitsRequirement -> conditions.add(localized("evolution.requirement.critical_hits", req.amount))
-                is PropertyRangeRequirement -> conditions.add(
-                    localized("evolution.requirement.property_range", req.feature, req.range.first, req.range.last)
-                )
-                is StatCompareRequirement -> conditions.add(localized("evolution.requirement.stat_compare", req.highStat, req.lowStat))
-                is StatEqualRequirement -> conditions.add(localized("evolution.requirement.stat_equal", req.statOne, req.statTwo))
-                is AnyRequirement -> conditions.add(localized("evolution.requirement.any"))
-                else -> conditions.add(localized("evolution.special"))
-            }
+        val extraCondition = if (evo.requirements.isNotEmpty()) {
+            listOf(localized("evolution.special"))
+        } else {
+            emptyList()
         }
-
-        return conditions
+        return listOf(baseMethod) + extraCondition
     }
 
-    private fun describeDefeatRequirement(req: DefeatRequirement): LocalizedText {
-        return defeatRequirementText(
-            req.amount,
-            req.target.species,
-            null,
-            null,
-            humanizePropertyString(req.target.asString())
-        )
+    private fun eggGroupDisplayName(name: String): String = when (name) {
+        "MONSTER" -> "Monster"
+        "WATER_1" -> "Water 1"
+        "BUG" -> "Bug"
+        "FLYING" -> "Flying"
+        "FIELD" -> "Field"
+        "FAIRY" -> "Fairy"
+        "GRASS" -> "Grass"
+        "HUMAN_LIKE" -> "Human-Like"
+        "WATER_3" -> "Water 3"
+        "MINERAL" -> "Mineral"
+        "AMORPHOUS" -> "Amorphous"
+        "WATER_2" -> "Water 2"
+        "DITTO" -> "Ditto"
+        "DRAGON" -> "Dragon"
+        "UNDISCOVERED" -> "Undiscovered"
+        else -> name.lowercase().replace('_', ' ')
     }
-
-    internal fun defeatRequirementText(
-        amount: Int,
-        species: String?,
-        heldItem: String?,
-        type: String?,
-        fallback: String
-    ): LocalizedText {
-        return when {
-            species != null && heldItem != null -> localized(
-                "evolution.requirement.defeat_holding",
-                amount,
-                pokemonArg(species),
-                itemArg(heldItem)
-            )
-            species != null -> localized("evolution.requirement.defeat", amount, pokemonArg(species))
-            type != null -> localized("evolution.requirement.defeat_type", amount, typeArg(type))
-            else -> localized("evolution.requirement.defeat_target", amount, fallback)
-        }
-    }
-
-    private fun describePartyRequirement(req: PartyMemberRequirement): LocalizedText {
-        val prefix = if (req.contains) "evolution.requirement.party" else "evolution.requirement.not_party"
-        return when {
-            req.target.species != null -> localized("$prefix.species", pokemonArg(req.target.species!!))
-            else -> localized(prefix, humanizePropertyString(req.target.asString()))
-        }
-    }
-
-    private fun describePropertiesRequirement(req: PokemonPropertiesRequirement): LocalizedText {
-        val species = req.target.species
-        return when {
-            species != null -> localized("evolution.requirement.properties_species", pokemonArg(species))
-            else -> localized("evolution.requirement.properties", humanizePropertyString(req.target.asString()))
-        }
-    }
-
-    private fun humanizePropertyString(value: String): String = value
-        .replace('_', ' ')
-        .replace('=', ':')
-
-    private fun pokemonArg(value: String) = "pokemon:$value"
-    private fun itemArg(value: String) = "item:$value"
-    private fun moveArg(value: String) = "move:$value"
-    private fun typeArg(value: String) = "type:$value"
 
     private fun extractItemPredicateName(predicate: Any): LocalizedText? {
         return try {
@@ -489,20 +439,14 @@ object PokeInfoDataProvider {
 
     private fun extractItemName(evo: ItemInteractionEvolution): LocalizedText {
         return try {
-            val predicate = evo.requiredContext
-            val itemsField = predicate::class.java.getDeclaredField("items")
-            itemsField.isAccessible = true
-            @Suppress("UNCHECKED_CAST")
-            val itemsOpt = itemsField.get(predicate) as java.util.Optional<*>
-            val holderSet = itemsOpt.orElse(null) ?: return localized("evolution.item")
-            val streamMethod = holderSet::class.java.getMethod("stream")
-
-            @Suppress("UNCHECKED_CAST")
-            val stream = streamMethod.invoke(holderSet) as java.util.stream.Stream<*>
-            val holder = stream.findFirst().orElse(null) ?: return localized("evolution.item")
-            val valueMethod = holder::class.java.getMethod("value")
-            val item = valueMethod.invoke(holder) as net.minecraft.world.item.Item
-            LocalizedText(item.descriptionId)
+            val itemCondition = evo.requiredContext.item
+            val identifier = (itemCondition as? com.cobblemon.mod.common.api.conditional.RegistryLikeIdentifierCondition<*>)
+                ?.identifier
+            if (identifier != null) {
+                LocalizedText("item.${identifier.namespace}.${identifier.path}")
+            } else {
+                localized("evolution.item")
+            }
         } catch (_: Exception) {
             localized("evolution.item")
         }
@@ -527,9 +471,9 @@ object PokeInfoDataProvider {
 
             if (targetSpecies != null) {
                 val targetForm = evo.result.form?.let { requestedForm ->
-                    targetSpecies.forms.firstOrNull { form ->
+                    (listOf(targetSpecies.standardForm) + targetSpecies.forms).firstOrNull { form ->
                         form.name.equals(requestedForm, ignoreCase = true) ||
-                            form.formOnlyShowdownId().equals(requestedForm, ignoreCase = true)
+                                form.formOnlyShowdownId().equals(requestedForm, ignoreCase = true)
                     }
                 }
                     ?: targetSpecies.getForm(evo.result.aspects)
@@ -577,15 +521,21 @@ object PokeInfoDataProvider {
 // ─── Spawn entry helpers ───────────────────────────────────────────────
 
     internal fun PokemonSpawnDetail.toSpawnEntryData(): SpawnEntryData {
-        val levelRange = getDerivedLevelRange()
+        val displayLevelRange = when {
+            this.levelRange != null -> this.levelRange!!
+            pokemon.level != null -> pokemon.level!!..pokemon.level!!
+            else -> 1..Cobblemon.config.maxPokemonLevel
+        }
         val time = conditions.flatMap { conditionTimeStrings(it) }.firstOrNull()
 
         return SpawnEntryData(
             bucket = bucket.name,
             weight = weight,
-            biomes = conditions.flatMap { condition -> condition.biomes.orEmpty().map(::registryLikeToString) }.distinct(),
-            minLevel = levelRange.first,
-            maxLevel = levelRange.last,
+            biomes = conditions.flatMap { it.biomes.orEmpty() }
+                .map { registryLikeToString(it) }
+                .distinct(),
+            minLevel = displayLevelRange.first,
+            maxLevel = displayLevelRange.last,
             context = context.name,
             time = time,
             conditions = conditions.flatMap { conditionStrings(it, isAnti = false) },
@@ -599,6 +549,8 @@ object PokeInfoDataProvider {
         if (cond.canSeeSky == true) list.add(localized("condition.${if (isAnti) "no_sky" else "clear_sky"}"))
         if (cond.isRaining == true) list.add(localized("condition.${if (isAnti) "no_rain" else "rain"}"))
         if (cond.isThundering == true) list.add(localized("condition.${if (isAnti) "no_thunder" else "thunder"}"))
+        if (readOptionalProperty(cond, "isSlimeChunk") == true) list.add(localized("condition.slime_chunk"))
+
         cond.moonPhase?.let { list.add(localized("condition.moon", it)) }
 
         if (cond.minLight != null || cond.maxLight != null) {
@@ -648,6 +600,22 @@ object PokeInfoDataProvider {
         if (cond is com.cobblemon.mod.common.api.spawning.condition.SurfaceTypeSpawningCondition<*>) {
             cond.fluid?.let { list.add(localized("condition.fluid", registryLikeToString(it))) }
         }
+        if (cond.javaClass.simpleName == "FishingSpawningCondition") {
+            readOptionalProperty(cond, "rod")?.let { list.add(localized("condition.rod", it.toString())) }
+            (readOptionalProperty(cond, "neededNearbyBlocks") as? Iterable<*>)?.forEach { block ->
+                if (block != null) list.add(localized("condition.value", block.toString()))
+            }
+            readOptionalProperty(cond, "bait")?.let { list.add(localized("condition.bait", it.toString())) }
+            readOptionalProperty(cond, "rodType")?.let { list.add(localized("condition.rod_type", it.toString())) }
+            val minLure = readOptionalProperty(cond, "minLureLevel")
+            val maxLure = readOptionalProperty(cond, "maxLureLevel")
+            if (minLure != null || maxLure != null) {
+                val minL = minLure?.toString() ?: "-"
+                val maxL = maxLure?.toString() ?: "-"
+                list.add(localized("condition.lure", minL, maxL))
+            }
+        }
+
         return list
     }
 
@@ -657,6 +625,17 @@ object PokeInfoDataProvider {
             is com.cobblemon.mod.common.api.conditional.RegistryLikeTagCondition<*> -> "#${cond.tag.location()}"
             else -> cond.toString()
         }
+    }
+
+    private fun readOptionalProperty(instance: Any, name: String): Any? = try {
+        val capitalized = name.replaceFirstChar { it.uppercase() }
+        val getter = instance.javaClass.methods.firstOrNull {
+            it.parameterCount == 0 && (it.name == "get$capitalized" || it.name == "is$capitalized")
+        }
+        getter?.invoke(instance) ?: instance.javaClass.declaredFields.firstOrNull { it.name == name }
+            ?.let { field -> field.isAccessible = true; field.get(instance) }
+    } catch (_: Exception) {
+        null
     }
 
     private fun conditionTimeStrings(cond: SpawningCondition<*>): List<LocalizedText> {

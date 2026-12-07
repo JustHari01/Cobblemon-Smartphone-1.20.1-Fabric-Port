@@ -1,4 +1,5 @@
 package com.nbp.cobblemon_smartphone.client.keybind
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 
 import com.cobblemon.mod.common.CobblemonSounds
 import com.nbp.cobblemon_smartphone.client.gui.SmartphoneScreen
@@ -25,6 +26,12 @@ object SmartphoneKeybinds {
     val DISMISS_DIALOGUE: KeyMapping = KeyMapping(
         "key.cobblemon_smartphone.dismiss_dialogue",
         GLFW.GLFW_KEY_Y,
+        CATEGORY
+    )
+
+    val ROTOM_DRONE: KeyMapping = KeyMapping(
+        "key.cobblemon_smartphone.rotom_drone",
+        GLFW.GLFW_KEY_UNKNOWN,
         CATEGORY
     )
 
@@ -61,7 +68,7 @@ object SmartphoneKeybinds {
         if (smartphone != null) {
             val smartphoneItem = smartphone.item as SmartphoneItem
             Minecraft.getInstance().setScreen(SmartphoneScreen(smartphoneItem.getColor(), smartphone))
-            player.playSound(CobblemonSounds.PC_ON, 0.5f, 1f)
+            player.playSound(SmartphoneSoundCompat.POKEDEX_OPEN, 0.5f, 1f)
         }
     }
 }

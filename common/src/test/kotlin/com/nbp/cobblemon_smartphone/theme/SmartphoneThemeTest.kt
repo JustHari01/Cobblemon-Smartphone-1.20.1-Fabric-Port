@@ -24,8 +24,8 @@ class SmartphoneThemeTest {
 
     @Test
     fun `custom theme elements override default button textures`() {
-        val customHome = ResourceLocation("custom_pack", "textures/gui/custom_home.png")
-        val customDrag = ResourceLocation("custom_pack", "textures/gui/custom_drag.png")
+        val customHome = ResourceLocation.fromNamespaceAndPath("custom_pack", "textures/gui/custom_home.png")
+        val customDrag = ResourceLocation.fromNamespaceAndPath("custom_pack", "textures/gui/custom_drag.png")
         val elements = SmartphoneThemeElements(
             homeButton = customHome,
             dragHandle = customDrag
@@ -34,7 +34,7 @@ class SmartphoneThemeTest {
         val theme = SmartphoneTheme(
             id = "custom_pack:custom_theme",
             name = Component.literal("Custom"),
-            wallpaper = ResourceLocation("custom_pack", "textures/gui/wp.png"),
+            wallpaper = ResourceLocation.fromNamespaceAndPath("custom_pack", "textures/gui/wp.png"),
             elements = elements,
             timeColor = 0xFF123456.toInt()
         )
@@ -94,8 +94,8 @@ class SmartphoneThemeTest {
 
     @Test
     fun `large wallpaper resolves custom or falls back properly`() {
-        val wp = ResourceLocation("test", "textures/gui/test.png")
-        val largeWp = ResourceLocation("test", "textures/gui/test_large.png")
+        val wp = ResourceLocation.fromNamespaceAndPath("test", "textures/gui/test.png")
+        val largeWp = ResourceLocation.fromNamespaceAndPath("test", "textures/gui/test_large.png")
 
         val withLarge = SmartphoneTheme(
             id = "test:large",
@@ -187,25 +187,25 @@ class SmartphoneThemeTest {
 
     @Test
     fun `custom frames and app icons resolve or fallback properly`() {
-        val defaultSmallFrame = ResourceLocation("cobblemon_smartphone", "textures/gui/smartphone_red.png")
-        val defaultLargeFrame = ResourceLocation("cobblemon_smartphone", "textures/gui/large_smartphone_red.png")
-        val customFrame = ResourceLocation("custom", "textures/gui/custom_frame.png")
-        val customLargeFrame = ResourceLocation("custom", "textures/gui/custom_large_frame.png")
-        val customPokedexIcon = ResourceLocation("custom", "textures/gui/pokedex.png")
-        val customPokedexHover = ResourceLocation("custom", "textures/gui/pokedex_hover.png")
-        val defaultPokedexIcon = ResourceLocation("cobblemon_smartphone", "textures/gui/buttons/pokedex.png")
-        val defaultPokedexHover = ResourceLocation("cobblemon_smartphone", "textures/gui/buttons/pokedex_hover.png")
+        val defaultSmallFrame = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/smartphone_red.png")
+        val defaultLargeFrame = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/large_smartphone_red.png")
+        val customFrame = ResourceLocation.fromNamespaceAndPath("custom", "textures/gui/custom_frame.png")
+        val customLargeFrame = ResourceLocation.fromNamespaceAndPath("custom", "textures/gui/custom_large_frame.png")
+        val customPokedexIcon = ResourceLocation.fromNamespaceAndPath("custom", "textures/gui/pokedex.png")
+        val customPokedexHover = ResourceLocation.fromNamespaceAndPath("custom", "textures/gui/pokedex_hover.png")
+        val defaultPokedexIcon = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/buttons/pokedex.png")
+        val defaultPokedexHover = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/buttons/pokedex_hover.png")
 
         val theme = SmartphoneTheme(
             id = "custom:theme",
             name = Component.literal("Custom"),
-            wallpaper = ResourceLocation("custom", "textures/gui/wp.png"),
+            wallpaper = ResourceLocation.fromNamespaceAndPath("custom", "textures/gui/wp.png"),
             frame = customFrame,
             largeFrame = customLargeFrame,
             appIcons = mapOf("cobblemon_smartphone:pokedex" to customPokedexIcon),
             appHoverIcons = mapOf("cobblemon_smartphone:pokedex" to customPokedexHover),
             elements = SmartphoneThemeElements(
-                socialPokeball = ResourceLocation("custom", "textures/gui/ball.png")
+                socialPokeball = ResourceLocation.fromNamespaceAndPath("custom", "textures/gui/ball.png")
             )
         )
 
@@ -215,7 +215,7 @@ class SmartphoneThemeTest {
         assertEquals(customPokedexHover, theme.getAppHoverIcon("cobblemon_smartphone:pokedex", defaultPokedexHover))
         // Non-overridden app falls back
         assertEquals(defaultPokedexIcon, theme.getAppIcon("cobblemon_smartphone:social", defaultPokedexIcon))
-        assertEquals(ResourceLocation("custom", "textures/gui/ball.png"), theme.getSocialPokeballTexture())
+        assertEquals(ResourceLocation.fromNamespaceAndPath("custom", "textures/gui/ball.png"), theme.getSocialPokeballTexture())
 
         // Default theme fallbacks
         val def = SmartphoneTheme.DEFAULT
@@ -255,15 +255,15 @@ class SmartphoneThemeTest {
 
     @Test
     fun `getAppIcon resolves by actionId, filename or basename`() {
-        val rotomDefault = ResourceLocation("cobblemon_smartphone", "textures/gui/buttons/rotom.png")
-        val rotomHoverDefault = ResourceLocation("cobblemon_smartphone", "textures/gui/buttons/rotom_hover.png")
-        val redRotom = ResourceLocation("cobblemon_smartphone", "textures/gui/themes/red/buttons/rotom.png")
-        val redRotomHover = ResourceLocation("cobblemon_smartphone", "textures/gui/themes/red/buttons/rotom_hover.png")
+        val rotomDefault = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/buttons/rotom.png")
+        val rotomHoverDefault = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/buttons/rotom_hover.png")
+        val redRotom = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/themes/red/buttons/rotom.png")
+        val redRotomHover = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/themes/red/buttons/rotom_hover.png")
 
         val theme = SmartphoneTheme(
             id = "cobblemon_smartphone:red",
             name = Component.literal("Red"),
-            wallpaper = ResourceLocation("cobblemon_smartphone", "textures/gui/wallpapers/red.png"),
+            wallpaper = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/wallpapers/red.png"),
             appIcons = mapOf("rotom.png" to redRotom),
             appHoverIcons = mapOf("rotom_hover.png" to redRotomHover)
         )
@@ -273,7 +273,62 @@ class SmartphoneThemeTest {
         assertEquals(redRotomHover, theme.getAppHoverIcon("cobblemon_smartphone:rotom", rotomHoverDefault))
 
         // Non-mapped action falls back cleanly
-        val craftingDefault = ResourceLocation("cobblemon_smartphone", "textures/gui/buttons/crafting.png")
+        val craftingDefault = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/buttons/crafting.png")
         assertEquals(craftingDefault, theme.getAppIcon("cobblemon_smartphone:crafting", craftingDefault))
+    }
+
+    @Test
+    fun `Style B app icon renderer resolves built-in glyphs and respects custom overrides`() {
+        val rotomDefault = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/buttons/rotom.png")
+        val rotomGlyph = ResourceLocation.fromNamespaceAndPath("cobblemon_smartphone", "textures/gui/buttons/glyphs/rotom.png")
+        val customIcon = ResourceLocation.fromNamespaceAndPath("mypack", "textures/gui/custom_rotom.png")
+
+        // Built-in icon with no override uses dynamic Style B glyph
+        assertEquals(
+            rotomGlyph,
+            SmartphoneAppIconRenderer.resolveBuiltInGlyph(SmartphoneTheme.DEFAULT, "cobblemon_smartphone:rotom", rotomDefault)
+        )
+
+        // Theme with custom override bypasses dynamic Style B
+        val customTheme = SmartphoneTheme(
+            id = "mypack:custom",
+            name = Component.literal("Custom"),
+            wallpaper = SmartphoneTheme.DEFAULT_WALLPAPER,
+            appIcons = mapOf("cobblemon_smartphone:rotom" to customIcon)
+        )
+        assertNull(
+            SmartphoneAppIconRenderer.resolveBuiltInGlyph(customTheme, "cobblemon_smartphone:rotom", rotomDefault)
+        )
+
+        // External datapack icon bypasses dynamic Style B
+        assertNull(
+            SmartphoneAppIconRenderer.resolveBuiltInGlyph(SmartphoneTheme.DEFAULT, "mypack:app", customIcon)
+        )
+
+        // Palette hover state brightens glyph to pure white
+        val hoverPalette = SmartphoneAppIconRenderer.computePalette(SmartphoneThemeColors.DEFAULT, hovered = true)
+        assertEquals(0xFFFFFFFF.toInt(), hoverPalette.glyphArgb)
+    }
+
+    @Test
+    fun `oldsmartphone builtin pack overrides default theme with all old app icons`() {
+        val packRoot = java.nio.file.Path.of("src/main/resources/resourcepacks/oldsmartphone/assets/cobblemon_smartphone")
+        val defaultThemeJson = packRoot.resolve("themes/default.json")
+        assertTrue(java.nio.file.Files.exists(defaultThemeJson), "Missing oldsmartphone default theme override: $defaultThemeJson")
+
+        val obj = JsonParser.parseString(java.nio.file.Files.readString(defaultThemeJson)).asJsonObject
+        assertEquals(SmartphoneTheme.DEFAULT_ID, obj.get("id").asString)
+        assertEquals(0, obj.get("order").asInt)
+
+        assertEquals(
+            SmartphoneAppIconRenderer.BUILTIN_GLYPH_STEMS,
+            SmartphoneThemeRegistry.STANDARD_APP_BUTTONS.toSet()
+        )
+
+        val buttonsDir = packRoot.resolve("textures/gui/themes/default/buttons")
+        for (stem in SmartphoneThemeRegistry.STANDARD_APP_BUTTONS) {
+            assertTrue(java.nio.file.Files.exists(buttonsDir.resolve("$stem.png")), "Missing old icon: $stem.png")
+            assertTrue(java.nio.file.Files.exists(buttonsDir.resolve("${stem}_hover.png")), "Missing old hover icon: ${stem}_hover.png")
+        }
     }
 }

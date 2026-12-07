@@ -2,12 +2,13 @@ package com.nbp.cobblemon_smartphone.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.nbp.cobblemon_smartphone.client.render.RotomAutoScannerRenderer;
+import com.nbp.cobblemon_smartphone.client.render.RotomDroneRenderer;
 import com.nbp.cobblemon_smartphone.client.render.RotomPlayerRenderLayer;
-import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.RenderBuffers;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,11 +28,12 @@ public abstract class LevelRendererMixin {
     private void cobblemon_smartphone$onRenderLevelHead(
         PoseStack poseStack,
         float partialTick,
-        long finishTimeNano,
+        long finishNanoTime,
         boolean renderBlockOutline,
         Camera camera,
         GameRenderer gameRenderer,
         LightTexture lightTexture,
+        Matrix4f frustumMatrix,
         Matrix4f projectionMatrix,
         CallbackInfo ci
     ) {
@@ -49,11 +51,12 @@ public abstract class LevelRendererMixin {
     private void cobblemon_smartphone$renderFirstPersonRotom(
         PoseStack poseStack,
         float partialTick,
-        long finishTimeNano,
+        long finishNanoTime,
         boolean renderBlockOutline,
         Camera camera,
         GameRenderer gameRenderer,
         LightTexture lightTexture,
+        Matrix4f frustumMatrix,
         Matrix4f projectionMatrix,
         CallbackInfo ci
     ) {
@@ -72,17 +75,25 @@ public abstract class LevelRendererMixin {
             camera,
             partialTick
         );
+
+        RotomDroneRenderer.render(
+            new PoseStack(),
+            this.renderBuffers.bufferSource(),
+            camera,
+            partialTick
+        );
     }
 
     @Inject(method = "renderLevel", at = @At("RETURN"))
     private void cobblemon_smartphone$onRenderLevelReturn(
         PoseStack poseStack,
         float partialTick,
-        long finishTimeNano,
+        long finishNanoTime,
         boolean renderBlockOutline,
         Camera camera,
         GameRenderer gameRenderer,
         LightTexture lightTexture,
+        Matrix4f frustumMatrix,
         Matrix4f projectionMatrix,
         CallbackInfo ci
     ) {

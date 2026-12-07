@@ -4,8 +4,10 @@ import com.nbp.cobblemon_smartphone.CobblemonSmartphoneFabricNetworkManager
 import com.nbp.cobblemon_smartphone.client.dev.GuiScreenshotHarness
 import com.nbp.cobblemon_smartphone.client.gui.CallOverlay
 import com.nbp.cobblemon_smartphone.client.gui.GpsCompassOverlay
+import com.nbp.cobblemon_smartphone.client.RotomDroneClientManager
 import com.nbp.cobblemon_smartphone.client.RotomTrackerClientState
 import com.nbp.cobblemon_smartphone.client.gui.RotomDialogueOverlay
+import com.nbp.cobblemon_smartphone.client.gui.RotomDroneOverlay
 import com.nbp.cobblemon_smartphone.client.gui.RotomTrackerOverlay
 import com.nbp.cobblemon_smartphone.client.gui.StructureCompassOverlay
 import com.nbp.cobblemon_smartphone.client.keybind.QuickActionDispatcher
@@ -15,31 +17,38 @@ import com.nbp.cobblemon_smartphone.client.social.CallClientTicker
 import com.nbp.cobblemon_smartphone.client.social.SocialClientSession
 import com.nbp.cobblemon_smartphone.client.social.SocialPhotoClient
 import com.nbp.cobblemon_smartphone.compat.voicechat.VoiceChatBridge
-import com.nbp.cobblemon_smartphone.compat.refinedstorage.RefinedStorageAccessHolder
-import com.nbp.cobblemon_smartphone.compat.refinedstorage.RefinedStorageAccessImpl
-import net.fabricmc.loader.api.FabricLoader
+import com.nbp.cobblemon_smartphone.item.SdCardItem
 import com.nbp.cobblemon_smartphone.item.SmartphoneColor
+import com.nbp.cobblemon_smartphone.registry.CobblemonSmartphoneItems
+import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
+import com.nbp.cobblemon_smartphone.CobblemonSmartphone
+import com.nbp.cobblemon_smartphone.api.SmartphoneActionRegistry
+import com.nbp.cobblemon_smartphone.config.SmartphoneConfig
+import com.nbp.cobblemon_smartphone.ui.datapack.DatapackScreenClientState
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin
+import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.minecraft.client.Minecraft
 
 class CobblemonSmartphoneFabricClient : ClientModInitializer {
     override fun onInitializeClient() {
-        // Refined Storage serializes its slot reference in the menu-open packet.
-        // Register the smartphone's inert client-side decoder before the first grid opens.
-        if (FabricLoader.getInstance().isModLoaded("refinedstorage")) {
-            RefinedStorageAccessImpl.initializeClient()
-        } else {
-            RefinedStorageAccessHolder.instance?.initializeClient()
-        }
-
         com.nbp.cobblemon_smartphone.theme.SmartphoneThemeHelper.clientPlayerProvider = { Minecraft.getInstance().player }
         com.nbp.cobblemon_smartphone.skin.SmartphoneSkinRegistry.clientResourceManagerProvider = { Minecraft.getInstance()?.resourceManager }
         RotomInteractionClientHandler.register()
+
+        ColorProviderRegistry.ITEM.register(
+            { stack, tintIndex -> if (tintIndex == 0) SmartphoneHelper.getRibbonTintColor(stack) else -1 },
+            CobblemonSmartphoneItems.ROTOM_RIBBON,
+            CobblemonSmartphoneItems.ROTOM_BOWTIE
+        )
+        ColorProviderRegistry.ITEM.register(
+            { stack, tintIndex -> if (tintIndex == 1) SdCardItem.getTintColor(stack) else -1 },
+            CobblemonSmartphoneItems.SD_CARD
+        )
 
         ModelLoadingPlugin.register { context ->
             SmartphoneColor.entries.forEach { color ->
@@ -58,6 +67,7 @@ class CobblemonSmartphoneFabricClient : ClientModInitializer {
         KeyBindingHelper.registerKeyBinding(SmartphoneKeybinds.OPEN_SMARTPHONE)
         KeyBindingHelper.registerKeyBinding(SmartphoneKeybinds.SCANNER)
         KeyBindingHelper.registerKeyBinding(SmartphoneKeybinds.DISMISS_DIALOGUE)
+        KeyBindingHelper.registerKeyBinding(SmartphoneKeybinds.ROTOM_DRONE)
         SmartphoneKeybinds.QUICK_ACTION_SLOTS.forEach { KeyBindingHelper.registerKeyBinding(it) }
         // Call hotkeys only make sense (and only appear in Controls) when Simple Voice Chat is present.
         if (VoiceChatBridge.isModPresent) {
@@ -76,6 +86,9 @@ class CobblemonSmartphoneFabricClient : ClientModInitializer {
                 RotomDialogueClientState.dismissLocalDialogue()
                 RotomTrackerClientState.dismiss()
             }
+            while (SmartphoneKeybinds.ROTOM_DRONE.consumeClick()) {
+                RotomDroneClientManager.toggleFromKeybind()
+            }
             SmartphoneKeybinds.QUICK_ACTION_SLOTS.forEachIndexed { index, keyMapping ->
                 while (keyMapping.consumeClick()) {
                     QuickActionDispatcher.trigger(index)
@@ -90,14 +103,20 @@ class CobblemonSmartphoneFabricClient : ClientModInitializer {
             FabricSmartphoneKeybindHandler.onClientTick(client)
             CallClientTicker.tick()
             RotomClientManager.tick()
+            RotomDroneClientManager.tick()
             SocialPhotoClient.tick()
             GpsClientState.tick()
             StructureCompassClientState.tick()
             RotomTrackerClientState.tick()
+            com.nbp.cobblemon_smartphone.client.CalendarClientState.tick()
             GuiScreenshotHarness.tick(client)
         })
 
         HudRenderCallback.EVENT.register(HudRenderCallback { guiGraphics, _ ->
+            if (RotomDroneClientManager.isActive()) {
+                RotomDroneOverlay.render(guiGraphics)
+                return@HudRenderCallback
+            }
             CallOverlay.render(guiGraphics)
             GpsCompassOverlay.render(guiGraphics)
             StructureCompassOverlay.render(guiGraphics)
@@ -108,11 +127,20 @@ class CobblemonSmartphoneFabricClient : ClientModInitializer {
 
         ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
             SocialClientSession.clear()
+            com.nbp.cobblemon_smartphone.client.CalendarClientState.clear()
+            com.nbp.cobblemon_smartphone.client.NotesClientState.clear()
             GpsClientState.reset()
             StructureCompassClientState.reset()
             RotomTrackerClientState.reset()
+            RotomScannerClientState.reset()
+            RotomDroneClientManager.reset()
+            RotomClientManager.reset()
+            SmartphoneHelper.clearClientContext()
+            DatapackScreenClientState.clear()
+            SmartphoneActionRegistry.clearDatapackActions()
+            CobblemonSmartphone.config = SmartphoneConfig.load()
         }
 
-        CobblemonSmartphoneFabricNetworkManager.registerClientHandlers()
+        CobblemonSmartphoneFabricNetworkManager.registerClientBound()
     }
 }

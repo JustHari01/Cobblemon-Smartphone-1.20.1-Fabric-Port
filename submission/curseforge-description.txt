@@ -1,0 +1,13 @@
+Cobblemon Smartphone (UNOFFICIAL) is a community Fabric backport for Minecraft 1.20.1. It brings the smartphone and Rotom-themed companion features from the upstream Cobblemon Smartphone project to Cobblemon 1.5.2+ on Fabric.
+
+Required: Minecraft 1.20.1, Fabric Loader 0.16.10+, Fabric API, Fabric Language Kotlin, and Cobblemon 1.5.2+ for 1.20.1. Some optional integrations depend on their corresponding mods.
+
+This backport adapts the upstream source to the older Minecraft and Cobblemon APIs. The newer Pokédex/scanner hooks are unavailable in the target API, so a persistent research journal fallback is used. Refined Storage integration is excluded from this build. Server startup and recipe loading were checked in a dedicated test server; client gameplay and GUI behavior have not yet been verified. This is an unofficial community port and is not affiliated with the original authors or Mojang.
+
+Source and attribution:
+Port source: https://github.com/JustHari01/Cobblemon-Smartphone-1.20.1-Fabric-Port
+Upstream source: https://github.com/RapidMesck/cobblemon_smartphone_main
+Upstream project: https://modrinth.com/mod/cobblemon-smartphone
+License: MIT; see the included LICENSE file.
+
+AI assistance was used in adapting the code and compatibility layers for the Minecraft 1.20.1 backport. The icon and retained upstream assets are original upstream assets, not AI-generated.

@@ -1,8 +1,10 @@
 package com.nbp.cobblemon_smartphone.actions
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 
 import com.cobblemon.mod.common.CobblemonSounds
 import com.nbp.cobblemon_smartphone.CobblemonSmartphone
 import com.nbp.cobblemon_smartphone.api.SmartphoneAction
+import com.nbp.cobblemon_smartphone.client.RotomScannerClientState
 import com.nbp.cobblemon_smartphone.client.gui.RotomAppScreen
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper.isRotomPhone
@@ -22,12 +24,13 @@ object RotomAppAction : SmartphoneAction {
 
     override fun onClick() {
         val player = Minecraft.getInstance().player ?: return
-        player.playSound(CobblemonSounds.GUI_CLICK, 0.5f, 1f)
+        player.playSound(SmartphoneSoundCompat.POKEDEX_CLICK, 0.5f, 1f)
         val color = SmartphoneHelper.contextColor ?: return
         Minecraft.getInstance().setScreen(RotomAppScreen(color, SmartphoneHelper.contextSmartphone))
     }
 
     override fun isEnabled(): Boolean {
+        if (!RotomScannerClientState.clientConfig.enableRotom) return false
         val phone = SmartphoneHelper.contextSmartphone
             ?: Minecraft.getInstance().player?.let { SmartphoneHelper.getSmartphone(it) }
             ?: return false

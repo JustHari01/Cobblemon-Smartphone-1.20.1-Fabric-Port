@@ -1,12 +1,12 @@
 package com.nbp.cobblemon_smartphone.client
-import com.nbp.cobblemon_smartphone.util.withColor
 
-import com.cobblemon.mod.common.CobblemonSounds
 import com.nbp.cobblemon_smartphone.CobblemonSmartphone
 import com.nbp.cobblemon_smartphone.client.gui.SmartphoneScreen
 import com.nbp.cobblemon_smartphone.client.scanner.ScannerManager
 import com.nbp.cobblemon_smartphone.compat.SmartphoneCompatManager
 import com.nbp.cobblemon_smartphone.item.SmartphoneItem
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
+import com.nbp.cobblemon_smartphone.util.withColor
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 
@@ -20,7 +20,7 @@ object FabricSmartphoneKeybindHandler {
         if (smartphoneStack != null) {
             val smartphoneItem = smartphoneStack.item as? SmartphoneItem ?: return
             Minecraft.getInstance().setScreen(SmartphoneScreen(smartphoneItem.getColor(), smartphoneStack))
-            player.playSound(CobblemonSounds.PC_ON, 0.5f, 1f)
+            player.playSound(SmartphoneSoundCompat.POKEDEX_OPEN, 0.5f, 1f)
         }
     }
 
@@ -33,12 +33,12 @@ object FabricSmartphoneKeybindHandler {
 
         // Se o jogador possuir um Rotom Phone e a mira manual estiver permitida:
         val rotomPhone = com.nbp.cobblemon_smartphone.util.SmartphoneHelper.getEquippedRotomPhone(player)
-        if (rotomPhone != null && RotomScannerClientState.clientConfig.enableManualScanPriority) {
+        if (RotomScannerClientState.clientConfig.enableRotom && rotomPhone != null && RotomScannerClientState.clientConfig.enableManualScanPriority) {
             val dist = RotomScannerClientState.clientConfig.scanRadius
             val targeted = com.nbp.cobblemon_smartphone.util.RotomScannerHelper.findTargetedPokemon(player, dist)
             if (targeted != null && targeted.isAlive) {
                 com.nbp.cobblemon_smartphone.network.packet.SetRotomScanPriorityPacket(targeted.id).sendToServer()
-                player.playSound(CobblemonSounds.PC_ON, 0.7f, 1.2f)
+                player.playSound(SmartphoneSoundCompat.POKEDEX_SCAN_OPEN, 0.7f, 1.2f)
                 return
             }
         }
@@ -59,7 +59,7 @@ object FabricSmartphoneKeybindHandler {
         } else {
             ScannerManager.activate(smartphoneItem.getColor())
         }
-        player.playSound(CobblemonSounds.GUI_CLICK, 0.5f, 1f)
+        player.playSound(SmartphoneSoundCompat.POKEDEX_CLICK, 0.5f, 1f)
     }
 
     fun onClientTick(client: Minecraft) {

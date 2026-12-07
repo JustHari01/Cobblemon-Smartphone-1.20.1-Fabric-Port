@@ -1,6 +1,5 @@
 package com.nbp.cobblemon_smartphone.api
 
-import com.nbp.cobblemon_smartphone.item.SmartphoneColor
 import com.nbp.cobblemon_smartphone.network.handler.HealPokemonHandler
 import com.nbp.cobblemon_smartphone.network.handler.OpenCobblenavFishingnavHandler
 import com.nbp.cobblemon_smartphone.network.handler.OpenCobblenavPokenavHandler
@@ -8,6 +7,7 @@ import com.nbp.cobblemon_smartphone.network.handler.OpenCobbledollarsShopHandler
 import com.nbp.cobblemon_smartphone.network.handler.OpenCraftingTableHandler
 import com.nbp.cobblemon_smartphone.network.handler.OpenPCHandler
 import com.nbp.cobblemon_smartphone.network.handler.OpenPokedexHandler
+import com.nbp.cobblemon_smartphone.item.SmartphoneColor
 import com.nbp.cobblemon_smartphone.network.handler.OpenWaystonesWarpStoneHandler
 import com.nbp.cobblemon_smartphone.network.handler.server.OpenEnderChestHandler
 import com.nbp.cobblemon_smartphone.network.packet.OpenGpsScreenPacket

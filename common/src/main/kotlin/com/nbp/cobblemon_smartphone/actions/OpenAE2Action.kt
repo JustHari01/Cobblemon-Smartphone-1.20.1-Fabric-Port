@@ -1,4 +1,5 @@
 package com.nbp.cobblemon_smartphone.actions
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 
 import com.cobblemon.mod.common.CobblemonSounds
 import com.nbp.cobblemon_smartphone.CobblemonSmartphone
@@ -19,7 +20,7 @@ object OpenAE2Action : SmartphoneAction {
 
     override fun onClick() {
         val player = Minecraft.getInstance().player ?: return
-        player.playSound(CobblemonSounds.GUI_CLICK, 0.5f, 1f)
+        player.playSound(SmartphoneSoundCompat.POKEDEX_CLICK, 0.5f, 1f)
         OpenAE2TerminalPacket().sendToServer()
         Minecraft.getInstance().setScreen(null)
     }

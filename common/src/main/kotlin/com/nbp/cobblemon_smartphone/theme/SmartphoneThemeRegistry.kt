@@ -11,20 +11,24 @@ object SmartphoneThemeRegistry {
     private var lastResourceManager: ResourceManager? = null
 
     val STANDARD_APP_BUTTONS = listOf(
-        "ae2", "cloud", "cobbledollars", "crafting", "fishnav", "gps", "heal",
-        "patchouli", "pc", "pokedex", "pokeinfo", "pokenav", "refinedstorage",
+        "ae2", "app_store", "calculator", "calendar", "cloud", "cobbledollars", "crafting", "fishnav", "gps", "heal",
+        "notes", "patchouli", "pc", "pokedex", "pokeinfo", "pokenav", "refinedstorage",
         "rotom", "social", "structure_compass", "toms_storage", "trainer",
         "waystone", "wireless"
     )
 
     val STANDARD_BUTTON_ACTIONS = mapOf(
         "ae2" to listOf("cobblemon_smartphone:ae2_terminal", "cobblemon_smartphone:ae2_crafting_terminal"),
+        "app_store" to listOf("cobblemon_smartphone:app_store"),
+        "calculator" to listOf("cobblemon_smartphone:calculator"),
+        "calendar" to listOf("cobblemon_smartphone:calendar"),
         "cloud" to listOf("cobblemon_smartphone:cloud"),
         "cobbledollars" to listOf("cobblemon_smartphone:cobbledollars_shop"),
         "crafting" to listOf("cobblemon_smartphone:crafting"),
         "fishnav" to listOf("cobblemon_smartphone:cobblenav_fishingnav"),
         "gps" to listOf("cobblemon_smartphone:gps"),
         "heal" to listOf("cobblemon_smartphone:heal"),
+        "notes" to listOf("cobblemon_smartphone:notes"),
         "pc" to listOf("cobblemon_smartphone:pc"),
         "pokedex" to listOf("cobblemon_smartphone:pokedex"),
         "pokeinfo" to listOf("cobblemon_smartphone:pokeinfo"),
@@ -39,8 +43,17 @@ object SmartphoneThemeRegistry {
         "wireless" to listOf("cobblemon_smartphone:wireless")
     )
 
+    private fun resolveClientResourceManager(): ResourceManager? {
+        if (SmartphoneThemeHelper.clientPlayerProvider == null) return null
+        return try {
+            net.minecraft.client.Minecraft.getInstance()?.resourceManager
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun getThemes(): List<SmartphoneTheme> {
-        val rm = try { net.minecraft.client.Minecraft.getInstance()?.resourceManager } catch (_: Exception) { null }
+        val rm = resolveClientResourceManager()
         if (rm != null && (lastResourceManager !== rm || themes.isEmpty())) {
             ensureLoaded(rm)
         }
@@ -48,12 +61,13 @@ object SmartphoneThemeRegistry {
     }
 
     fun getTheme(id: String?): SmartphoneTheme {
-        if (id == null) return SmartphoneTheme.DEFAULT
-        val rm = try { net.minecraft.client.Minecraft.getInstance()?.resourceManager } catch (_: Exception) { null }
+        val rm = resolveClientResourceManager()
         if (rm != null && (lastResourceManager !== rm || themes.isEmpty())) {
             ensureLoaded(rm)
         }
-        return themes.firstOrNull { it.id == id } ?: SmartphoneTheme.DEFAULT
+        val defaultTheme = themes.firstOrNull { it.id == SmartphoneTheme.DEFAULT_ID } ?: SmartphoneTheme.DEFAULT
+        if (id == null) return defaultTheme
+        return themes.firstOrNull { it.id == id } ?: defaultTheme
     }
 
     fun ensureLoaded(resourceManager: ResourceManager) {

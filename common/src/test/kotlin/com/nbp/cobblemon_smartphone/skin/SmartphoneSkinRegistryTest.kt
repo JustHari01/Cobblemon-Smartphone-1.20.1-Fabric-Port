@@ -32,15 +32,15 @@ class SmartphoneSkinRegistryTest {
             """.trimIndent()
         ).asJsonObject
 
-        val location = ResourceLocation("my_pack", "smartphone_skins/pikachu_case.json")
+        val location = ResourceLocation.fromNamespaceAndPath("my_pack", "smartphone_skins/pikachu_case.json")
         val skin = SmartphoneSkinRegistry.parseSkinJson(location, json, null)
         assertNotNull(skin)
         skin!!
         assertEquals("my_pack:pikachu_case", skin.id)
         assertEquals("Pikachu Case", skin.name.string)
-        assertEquals(ResourceLocation("my_pack", "item/pikachu_hand"), skin.handModel)
-        assertEquals(ResourceLocation("my_pack", "item/pikachu_rotom"), skin.rotomModel)
-        assertEquals(ResourceLocation("my_pack", "item/pikachu_inv"), skin.inventoryModel)
+        assertEquals(ResourceLocation.fromNamespaceAndPath("my_pack", "item/pikachu_hand"), skin.handModel)
+        assertEquals(ResourceLocation.fromNamespaceAndPath("my_pack", "item/pikachu_rotom"), skin.rotomModel)
+        assertEquals(ResourceLocation.fromNamespaceAndPath("my_pack", "item/pikachu_inv"), skin.inventoryModel)
         assertTrue(skin.supportsColor(SmartphoneColor.RED))
         assertTrue(skin.supportsColor(SmartphoneColor.YELLOW))
         assertFalse(skin.supportsColor(SmartphoneColor.BLUE))
@@ -49,7 +49,7 @@ class SmartphoneSkinRegistryTest {
     @Test
     fun `parseSkinJson rejects skin without any model`() {
         val json = JsonParser.parseString("""{"name": "Empty"}""").asJsonObject
-        val location = ResourceLocation("my_pack", "smartphone_skins/empty.json")
+        val location = ResourceLocation.fromNamespaceAndPath("my_pack", "smartphone_skins/empty.json")
         assertNull(SmartphoneSkinRegistry.parseSkinJson(location, json, null))
     }
 
@@ -65,7 +65,7 @@ class SmartphoneSkinRegistryTest {
             }
             """.trimIndent()
         ).asJsonObject
-        val location = ResourceLocation("my_pack", "smartphone_skins/locked_case.json")
+        val location = ResourceLocation.fromNamespaceAndPath("my_pack", "smartphone_skins/locked_case.json")
         val skin = SmartphoneSkinRegistry.parseSkinJson(location, json, null)
         assertNotNull(skin)
         assertTrue(skin!!.locked)
@@ -83,11 +83,11 @@ class SmartphoneSkinRegistryTest {
             }
             """.trimIndent()
         ).asJsonObject
-        val location = ResourceLocation("my_pack", "smartphone_skins/framed_case.json")
+        val location = ResourceLocation.fromNamespaceAndPath("my_pack", "smartphone_skins/framed_case.json")
         val skin = SmartphoneSkinRegistry.parseSkinJson(location, json, null)
         assertNotNull(skin)
-        assertEquals(ResourceLocation("my_pack", "textures/gui/framed.png"), skin!!.frameTexture)
-        assertEquals(ResourceLocation("my_pack", "textures/gui/framed_large.png"), skin.largeFrameTexture)
+        assertEquals(ResourceLocation.fromNamespaceAndPath("my_pack", "textures/gui/framed.png"), skin!!.frameTexture)
+        assertEquals(ResourceLocation.fromNamespaceAndPath("my_pack", "textures/gui/framed_large.png"), skin.largeFrameTexture)
     }
 
     @Test
@@ -95,14 +95,14 @@ class SmartphoneSkinRegistryTest {
         val rotomOnly = SmartphoneSkin(
             id = "pack:rotom_gold",
             name = net.minecraft.network.chat.Component.literal("Gold Rotom"),
-            rotomModel = ResourceLocation("pack", "item/rotom_gold"),
+            rotomModel = ResourceLocation.fromNamespaceAndPath("pack", "item/rotom_gold"),
             allowedColors = setOf("gold", "yellow")
         )
         val universal = SmartphoneSkin(
             id = "pack:carbon",
             name = net.minecraft.network.chat.Component.literal("Carbon"),
-            handModel = ResourceLocation("pack", "item/carbon_hand"),
-            rotomModel = ResourceLocation("pack", "item/carbon_rotom")
+            handModel = ResourceLocation.fromNamespaceAndPath("pack", "item/carbon_hand"),
+            rotomModel = ResourceLocation.fromNamespaceAndPath("pack", "item/carbon_rotom")
         )
 
         SmartphoneSkinRegistry.updateDatapackSkins(listOf(rotomOnly, universal))
@@ -117,8 +117,8 @@ class SmartphoneSkinRegistryTest {
         assertTrue("pack:carbon" in yellowSkins)
 
         val models = SmartphoneSkinRegistry.getAllModelLocations()
-        assertTrue(ResourceLocation("pack", "item/rotom_gold") in models)
-        assertTrue(ResourceLocation("pack", "item/carbon_hand") in models)
-        assertTrue(ResourceLocation("pack", "item/carbon_rotom") in models)
+        assertTrue(ResourceLocation.fromNamespaceAndPath("pack", "item/rotom_gold") in models)
+        assertTrue(ResourceLocation.fromNamespaceAndPath("pack", "item/carbon_hand") in models)
+        assertTrue(ResourceLocation.fromNamespaceAndPath("pack", "item/carbon_rotom") in models)
     }
 }

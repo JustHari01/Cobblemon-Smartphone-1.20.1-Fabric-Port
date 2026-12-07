@@ -119,6 +119,27 @@ object SocialPhotoClient {
         }
     }
 
+    /** Captures a clean aerial photo directly from the Rotom Drone viewfinder and uploads it to Social. */
+    fun captureImmediateFromDrone(draft: ComposeDraft) {
+        val client = Minecraft.getInstance()
+        try {
+            val source = Screenshot.takeScreenshot(client.mainRenderTarget)
+            val capture = resizeNativeTo720p(source)
+            processAndUpload(draft, capture)
+        } catch (_: Exception) {
+            client.player?.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.nbp.social.photo_failed"), true)
+            client.setScreen(
+                SocialComposeScreen(
+                    draft.color,
+                    draft.stack,
+                    draft.text,
+                    dmTargetUuid = draft.dmTargetUuid,
+                    dmTargetName = draft.dmTargetName
+                )
+            )
+        }
+    }
+
     fun renderCameraOverlay(guiGraphics: GuiGraphics) {
         if (!cameraActive) return
         val client = Minecraft.getInstance()
@@ -168,6 +189,11 @@ object SocialPhotoClient {
                 val bytes = compressJpeg(buffered, SocialPhotoManager.MAX_BYTES)
                 val preview = bufferedToNative(scalePreview(buffered))
                 Minecraft.getInstance().execute {
+                    val mc = Minecraft.getInstance()
+                    if (mc.player == null || mc.connection == null) {
+                        preview.close()
+                        return@execute
+                    }
                     val id = UUID.randomUUID()
                     dimensions[id] = preview.width to preview.height
                     registerTexture(id, preview)
@@ -178,15 +204,17 @@ object SocialPhotoClient {
                         UploadSocialPhotoPacket(id, bytes.size, offset, bytes.copyOfRange(offset, end)).sendToServer()
                         offset = end
                     }
-                    Minecraft.getInstance().setScreen(
+                    mc.setScreen(
                         SocialComposeScreen(draft.color, draft.stack, draft.text, id, draft.dmTargetUuid, draft.dmTargetName)
                     )
                 }
             } catch (_: Exception) {
                 runCatching { source.close() }
                 Minecraft.getInstance().execute {
-                    Minecraft.getInstance().player?.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.nbp.social.photo_failed"), true)
-                    Minecraft.getInstance().setScreen(
+                    val mc = Minecraft.getInstance()
+                    val player = mc.player ?: return@execute
+                    player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.nbp.social.photo_failed"), true)
+                    mc.setScreen(
                         SocialComposeScreen(draft.color, draft.stack, draft.text, dmTargetUuid = draft.dmTargetUuid, dmTargetName = draft.dmTargetName)
                     )
                 }
@@ -237,9 +265,10 @@ object SocialPhotoClient {
         for (y in 0 until source.height) {
             for (x in 0 until source.width) {
                 val argb = source.getRGB(x, y)
-                val abgr = (argb and 0xFF00FF00.toInt()) or
-                    ((argb and 0x00FF0000) ushr 16) or
-                    ((argb and 0x000000FF) shl 16)
+                val abgr = (argb and -0x1000000) or
+                    ((argb and 0x000000FF) shl 16) or
+                    (argb and 0x0000FF00) or
+                    ((argb ushr 16) and 0x000000FF)
                 result.setPixelRGBA(x, y, abgr)
             }
         }
@@ -319,6 +348,23 @@ object SocialPhotoClient {
         releaseTexture(id)
         dimensions.remove(id)
         requested.remove(id)
+    }
+
+    fun clear() {
+        val wasCamera = cameraActive || captureArmed
+        captureDraft = null
+        captureTicks = 0
+        captureArmed = false
+        cameraActive = false
+        rightButtonWasDown = false
+        if (wasCamera) {
+            runCatching { Minecraft.getInstance().options.hideGui = previousHideGui }
+        }
+        uploadStates.clear()
+        downloads.clear()
+        requested.clear()
+        dimensions.clear()
+        textures.keys.toList().forEach { releaseTexture(it) }
     }
 
     private fun registerTexture(id: UUID, image: NativeImage) {

@@ -5,6 +5,9 @@
   "minVersion": "0.8",
   "mixins": [
     "EntityMixin",
+    "MixinShapedRecipeSerializer",
+    "MixinShapelessRecipeSerializer",
+    "MixinSmithingTransformRecipeSerializer",
     "MixinSmithingTransformRecipe"
   ],
   "injectors": {
@@ -12,12 +15,14 @@
   },
     "client": [
         "CameraMixin",
+        "ClientEntityTurnMixin",
         "GuiGraphicsMixin",
         "HumanoidModelMixin",
-        "ItemColorsMixin",
         "ItemRendererMixin",
         "KeyboardHandlerMixin",
+        "KeyboardInputMixin",
         "LevelRendererMixin",
+        "MinecraftClientMixin",
         "ModelLoaderMixin",
         "MixinPlayerExtensionsKt",
         "MixinItemInHandRenderer",

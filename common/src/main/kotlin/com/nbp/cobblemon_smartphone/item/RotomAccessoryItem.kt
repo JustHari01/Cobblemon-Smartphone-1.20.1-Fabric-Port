@@ -1,4 +1,5 @@
 package com.nbp.cobblemon_smartphone.item
+import com.nbp.cobblemon_smartphone.util.withColor
 
 import com.nbp.cobblemon_smartphone.server.RotomServerManager
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
@@ -42,12 +43,11 @@ class RotomAccessoryItem(
     }
 
     override fun use(
-        level: Level?,
+        level: Level,
         player: Player,
         usedHand: InteractionHand
     ): InteractionResultHolder<ItemStack> {
         val heldStack = player.getItemInHand(usedHand)
-        val world = level ?: return InteractionResultHolder.fail(heldStack)
 
         // Se estiver segurando um laço ou gravata borboleta em uma mão e um corante do Minecraft na outra, tinge o acessório diretamente
         if (accessoryType == "bow" || accessoryType == "tie") {
@@ -59,7 +59,7 @@ class RotomAccessoryItem(
                 val defaultColor = if (accessoryType == "bow") DyeColor.PINK else DyeColor.LIGHT_BLUE
                 val currentColor = if (accessoryType == "bow") (heldStack.getRibbonDyeColor() ?: defaultColor) else (heldStack.getBowtieDyeColor() ?: defaultColor)
                 if (currentColor != targetColor) {
-                    if (!world.isClientSide) {
+                    if (!level.isClientSide) {
                         if (heldStack.count == 1) {
                             heldStack.setAccessoryDyeColor(targetColor)
                         } else {
@@ -76,7 +76,7 @@ class RotomAccessoryItem(
                         if (!player.isCreative) {
                             otherStack.shrink(1)
                         }
-                        world.playSound(
+                        level.playSound(
                             null as Player?,
                             player.blockPosition(),
                             SoundEvents.DYE_USE,
@@ -85,15 +85,25 @@ class RotomAccessoryItem(
                             1.1f
                         )
                     }
-                    return InteractionResultHolder.sidedSuccess(heldStack, world.isClientSide)
+                    return InteractionResultHolder.sidedSuccess(heldStack, level.isClientSide)
                 }
             }
         }
 
         // Localizar o Rotom Phone equipado ou no inventário do jogador
+        if (accessoryType != "remove" && !SmartphoneHelper.isRotomEnabled(level.isClientSide)) {
+            if (!level.isClientSide) {
+                player.displayClientMessage(
+                    Component.translatable("message.nbp.rotom.disabled").withColor(0xfd0100),
+                    true
+                )
+            }
+            return InteractionResultHolder.fail(heldStack)
+        }
+
         val rotomPhone = SmartphoneHelper.getEquippedRotomPhone(player)
         if (rotomPhone == null) {
-            if (world.isClientSide) {
+            if (level.isClientSide) {
                 player.displayClientMessage(
                     Component.translatable("message.cobblemon_smartphone.no_rotom_phone_equipped")
                         .withStyle(ChatFormatting.RED),
@@ -108,14 +118,14 @@ class RotomAccessoryItem(
         // Item Removedor de Gênero / Acessório
         if (accessoryType == "remove") {
             if (player.isCrouching) {
-                if (!world.isClientSide && player is ServerPlayer) {
+                if (!level.isClientSide && player is ServerPlayer) {
                     RotomServerManager.defuseRotom(player, rotomPhone)
                 }
-                return InteractionResultHolder.sidedSuccess(heldStack, world.isClientSide)
+                return InteractionResultHolder.sidedSuccess(heldStack, level.isClientSide)
             }
 
             if (currentAccessory == null) {
-                if (world.isClientSide) {
+                if (level.isClientSide) {
                     player.displayClientMessage(
                         Component.translatable("message.cobblemon_smartphone.remover_defuse_hint")
                             .withStyle(ChatFormatting.YELLOW),
@@ -125,7 +135,7 @@ class RotomAccessoryItem(
                 return InteractionResultHolder.fail(heldStack)
             }
 
-            if (!world.isClientSide) {
+            if (!level.isClientSide) {
                 val returned = SmartphoneHelper.createAccessoryStackFromPhone(rotomPhone)
                 rotomPhone.setRotomAccessory(null)
                 rotomPhone.setAccessoryDyeColor(null)
@@ -134,7 +144,7 @@ class RotomAccessoryItem(
                         player.drop(returned, false)
                     }
                 }
-                world.playSound(
+                level.playSound(
                     null as Player?,
                     player.blockPosition(),
                     SoundEvents.SHEEP_SHEAR,
@@ -148,7 +158,7 @@ class RotomAccessoryItem(
                     true
                 )
             }
-            return InteractionResultHolder.sidedSuccess(heldStack, world.isClientSide)
+            return InteractionResultHolder.sidedSuccess(heldStack, level.isClientSide)
         }
 
         val defaultColor = if (accessoryType == "bow") DyeColor.PINK else DyeColor.LIGHT_BLUE
@@ -156,7 +166,7 @@ class RotomAccessoryItem(
         val currentAccColor = if (currentAccessory == "bow") (rotomPhone.getRibbonDyeColor() ?: DyeColor.PINK) else (rotomPhone.getBowtieDyeColor() ?: DyeColor.LIGHT_BLUE)
 
         if (currentAccessory == accessoryType && currentAccColor == newColor) {
-            if (world.isClientSide) {
+            if (level.isClientSide) {
                 player.displayClientMessage(
                     Component.translatable("message.cobblemon_smartphone.already_has_accessory")
                         .withStyle(ChatFormatting.YELLOW),
@@ -166,7 +176,7 @@ class RotomAccessoryItem(
             return InteractionResultHolder.fail(heldStack)
         }
 
-        if (!world.isClientSide) {
+        if (!level.isClientSide) {
             // Devolver o acessório anterior (preservando a cor anterior)
             if (currentAccessory != null) {
                 val returned = SmartphoneHelper.createAccessoryStackFromPhone(rotomPhone)
@@ -185,7 +195,7 @@ class RotomAccessoryItem(
                 heldStack.shrink(1)
             }
 
-            world.playSound(
+            level.playSound(
                 null as Player?,
                 player.blockPosition(),
                 SoundEvents.ARMOR_EQUIP_LEATHER,
@@ -207,7 +217,7 @@ class RotomAccessoryItem(
             )
         }
 
-        return InteractionResultHolder.sidedSuccess(heldStack, world.isClientSide)
+        return InteractionResultHolder.sidedSuccess(heldStack, level.isClientSide)
     }
 
     override fun appendHoverText(

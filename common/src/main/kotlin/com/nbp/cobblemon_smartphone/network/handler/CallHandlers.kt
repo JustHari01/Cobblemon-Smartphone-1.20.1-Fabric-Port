@@ -1,4 +1,5 @@
 package com.nbp.cobblemon_smartphone.network.handler
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 
 import com.cobblemon.mod.common.CobblemonSounds
 import com.cobblemon.mod.common.api.net.ClientNetworkPacketHandler
@@ -49,7 +50,7 @@ object CallStateHandler : ClientNetworkPacketHandler<CallStatePacket> {
 
         when (packet.status) {
             CallStatus.IN_CALL -> {
-                player.playSound(CobblemonSounds.PC_ON, 0.5f, 1.2f)
+                player.playSound(SmartphoneSoundCompat.POKEDEX_OPEN, 0.5f, 1.2f)
                 player.displayClientMessage(
                     Component.translatable("message.nbp.social.call_connected", packet.otherName),
                     true

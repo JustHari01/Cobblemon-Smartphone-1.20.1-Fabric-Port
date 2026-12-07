@@ -1,12 +1,18 @@
 package com.nbp.cobblemon_smartphone.network
 
-import com.nbp.cobblemon_smartphone.network.PacketRegisterInfo
+import com.cobblemon.mod.common.api.net.ClientNetworkPacketHandler
+import com.cobblemon.mod.common.api.net.NetworkPacket
+import com.cobblemon.mod.common.api.net.ServerNetworkPacketHandler
+import com.nbp.cobblemon_smartphone.CobblemonSmartphone
+import net.minecraft.network.FriendlyByteBuf
+import net.minecraft.resources.ResourceLocation
 import com.nbp.cobblemon_smartphone.network.handler.CallActionHandler
 import com.nbp.cobblemon_smartphone.network.handler.CallOfflineHandler
 import com.nbp.cobblemon_smartphone.network.handler.CallStateHandler
 import com.nbp.cobblemon_smartphone.network.handler.CreatePostHandler
 import com.nbp.cobblemon_smartphone.network.handler.DeletePostHandler
 import com.nbp.cobblemon_smartphone.network.handler.ExecuteDatapackActionHandler
+import com.nbp.cobblemon_smartphone.network.handler.ExecuteDatapackScreenActionHandler
 import com.nbp.cobblemon_smartphone.network.handler.FeedPageHandler
 import com.nbp.cobblemon_smartphone.network.handler.HealPokemonHandler
 import com.nbp.cobblemon_smartphone.network.handler.LikePostHandler
@@ -27,8 +33,6 @@ import com.nbp.cobblemon_smartphone.network.handler.OpenCraftingTableHandler
 import com.nbp.cobblemon_smartphone.network.handler.OpenPatchouliBookHandler
 import com.nbp.cobblemon_smartphone.network.handler.OpenPCHandler
 import com.nbp.cobblemon_smartphone.network.handler.OpenPokedexHandler
-import com.nbp.cobblemon_smartphone.network.handler.CompletePokedexScanHandler
-import com.nbp.cobblemon_smartphone.network.handler.StartPokedexScanHandler
 import com.nbp.cobblemon_smartphone.network.handler.OpenRctTrainerCardHandler
 import com.nbp.cobblemon_smartphone.network.handler.OpenRctTrainerCardScreenHandler
 import com.nbp.cobblemon_smartphone.network.handler.OpenAE2TerminalHandler
@@ -59,7 +63,11 @@ import com.nbp.cobblemon_smartphone.network.handler.SyncSocialMuteHandler
 import com.nbp.cobblemon_smartphone.network.handler.SpeciesDetailResponseHandler
 import com.nbp.cobblemon_smartphone.network.handler.SyncActionOrderHandler
 import com.nbp.cobblemon_smartphone.network.handler.SyncDatapackActionsHandler
+import com.nbp.cobblemon_smartphone.network.handler.SyncDatapackScreenDataHandler
+import com.nbp.cobblemon_smartphone.network.handler.SyncDatapackScreensHandler
 import com.nbp.cobblemon_smartphone.network.handler.SyncEnergyConfigHandler
+import com.nbp.cobblemon_smartphone.network.handler.OpenDatapackScreenHandler
+import com.nbp.cobblemon_smartphone.network.handler.RequestDatapackScreenDataHandler
 import com.nbp.cobblemon_smartphone.network.handler.SyncHiddenActionsHandler
 import com.nbp.cobblemon_smartphone.network.handler.SyncQuickActionsHandler
 import com.nbp.cobblemon_smartphone.network.handler.SocialCapabilitiesHandler
@@ -75,6 +83,9 @@ import com.nbp.cobblemon_smartphone.network.handler.DeleteCommentHandler
 import com.nbp.cobblemon_smartphone.network.handler.RequestCommentsHandler
 import com.nbp.cobblemon_smartphone.network.handler.CommentsListHandler
 import com.nbp.cobblemon_smartphone.network.handler.RequestProfileHandler
+import com.nbp.cobblemon_smartphone.network.handler.PinPostHandler
+import com.nbp.cobblemon_smartphone.network.handler.RequestProfileListHandler
+import com.nbp.cobblemon_smartphone.network.handler.ProfileListResponseHandler
 import com.nbp.cobblemon_smartphone.network.handler.UpdateProfileHandler
 import com.nbp.cobblemon_smartphone.network.handler.ToggleFollowHandler
 import com.nbp.cobblemon_smartphone.network.handler.ProfileResponseHandler
@@ -92,6 +103,11 @@ import com.nbp.cobblemon_smartphone.network.packet.CallStatePacket
 import com.nbp.cobblemon_smartphone.network.packet.CreatePostPacket
 import com.nbp.cobblemon_smartphone.network.packet.DeletePostPacket
 import com.nbp.cobblemon_smartphone.network.packet.ExecuteDatapackActionPacket
+import com.nbp.cobblemon_smartphone.network.packet.ExecuteDatapackScreenActionPacket
+import com.nbp.cobblemon_smartphone.network.packet.OpenDatapackScreenPacket
+import com.nbp.cobblemon_smartphone.network.packet.RequestDatapackScreenDataPacket
+import com.nbp.cobblemon_smartphone.network.packet.SyncDatapackScreenDataPacket
+import com.nbp.cobblemon_smartphone.network.packet.SyncDatapackScreensPacket
 import com.nbp.cobblemon_smartphone.network.packet.FeedPagePacket
 import com.nbp.cobblemon_smartphone.network.packet.HealPokemonPacket
 import com.nbp.cobblemon_smartphone.network.packet.LikePostPacket
@@ -112,8 +128,6 @@ import com.nbp.cobblemon_smartphone.network.packet.OpenPatchouliBookPacket
 import com.nbp.cobblemon_smartphone.network.packet.OpenEnderChestPacket
 import com.nbp.cobblemon_smartphone.network.packet.OpenPCPacket
 import com.nbp.cobblemon_smartphone.network.packet.OpenPokedexPacket
-import com.nbp.cobblemon_smartphone.network.packet.CompletePokedexScanPacket
-import com.nbp.cobblemon_smartphone.network.packet.StartPokedexScanPacket
 import com.nbp.cobblemon_smartphone.network.packet.OpenRctTrainerCardPacket
 import com.nbp.cobblemon_smartphone.network.packet.OpenRctTrainerCardScreenPacket
 import com.nbp.cobblemon_smartphone.network.packet.OpenAE2TerminalPacket
@@ -164,6 +178,9 @@ import com.nbp.cobblemon_smartphone.network.packet.RequestProfilePacket
 import com.nbp.cobblemon_smartphone.network.packet.ProfileResponsePacket
 import com.nbp.cobblemon_smartphone.network.packet.UpdateProfilePacket
 import com.nbp.cobblemon_smartphone.network.packet.ToggleFollowPacket
+import com.nbp.cobblemon_smartphone.network.packet.PinPostPacket
+import com.nbp.cobblemon_smartphone.network.packet.RequestProfileListPacket
+import com.nbp.cobblemon_smartphone.network.packet.ProfileListResponsePacket
 import com.nbp.cobblemon_smartphone.network.packet.RequestNotificationsPacket
 import com.nbp.cobblemon_smartphone.network.packet.NotificationListPacket
 import com.nbp.cobblemon_smartphone.network.packet.PushNotificationPacket
@@ -197,6 +214,10 @@ import com.nbp.cobblemon_smartphone.network.packet.SyncRotomScanPacket
 import com.nbp.cobblemon_smartphone.network.packet.RotomScanCompletePacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncRotomConfigPacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncRotomDialogueClosePacket
+import com.nbp.cobblemon_smartphone.network.packet.RotomDroneStatePacket
+import com.nbp.cobblemon_smartphone.network.packet.SyncRotomDroneStatePacket
+import com.nbp.cobblemon_smartphone.network.handler.RotomDroneStateHandler
+import com.nbp.cobblemon_smartphone.network.handler.SyncRotomDroneStateHandler
 import com.nbp.cobblemon_smartphone.network.handler.SetSmartphoneOpenStateHandler
 import com.nbp.cobblemon_smartphone.network.handler.SyncRotomEquipStateHandler
 import com.nbp.cobblemon_smartphone.network.handler.SyncRotomSocialSessionHandler
@@ -213,331 +234,398 @@ import com.nbp.cobblemon_smartphone.network.packet.SaveSkinPacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncSmartphoneSkinsPacket
 import com.nbp.cobblemon_smartphone.network.handler.SaveSkinHandler
 import com.nbp.cobblemon_smartphone.network.handler.SyncSmartphoneSkinsHandler
+import com.nbp.cobblemon_smartphone.network.packet.InstallUpgradePacket
+import com.nbp.cobblemon_smartphone.network.packet.InstallUpgradeResultPacket
+import com.nbp.cobblemon_smartphone.network.handler.InstallUpgradeHandler
+import com.nbp.cobblemon_smartphone.network.handler.InstallUpgradeResultHandler
+import com.nbp.cobblemon_smartphone.network.packet.SyncNotesPacket
+import com.nbp.cobblemon_smartphone.network.packet.SaveNotesPacket
+import com.nbp.cobblemon_smartphone.network.handler.SyncNotesHandler
+import com.nbp.cobblemon_smartphone.network.handler.SaveNotesHandler
+import com.nbp.cobblemon_smartphone.network.packet.SyncPersonalCalendarPacket
+import com.nbp.cobblemon_smartphone.network.packet.SyncServerCalendarPacket
+import com.nbp.cobblemon_smartphone.network.packet.SavePersonalCalendarPacket
+import com.nbp.cobblemon_smartphone.network.packet.UpsertServerCalendarEventPacket
+import com.nbp.cobblemon_smartphone.network.packet.DeleteServerCalendarEventPacket
+import com.nbp.cobblemon_smartphone.network.handler.SyncPersonalCalendarHandler
+import com.nbp.cobblemon_smartphone.network.handler.SyncServerCalendarHandler
+import com.nbp.cobblemon_smartphone.network.handler.SavePersonalCalendarHandler
+import com.nbp.cobblemon_smartphone.network.handler.UpsertServerCalendarEventHandler
+import com.nbp.cobblemon_smartphone.network.handler.DeleteServerCalendarEventHandler
 
 object CobblemonSmartphoneNetwork {
     val s2cPayloads = generateS2CPacketInfoList()
     val c2sPayloads = generateC2SPacketInfoList()
 
-    private fun generateS2CPacketInfoList(): List<PacketRegisterInfo<*>> {
-        val list = mutableListOf<PacketRegisterInfo<*>>()
+    fun registerClientBound() = s2cPayloads.forEach { it() }
+
+    fun registerServerBound() = c2sPayloads.forEach { it() }
+
+    private inline fun <reified T : NetworkPacket<T>> clientPacketRegistration(
+        identifier: ResourceLocation,
+        noinline decoder: (FriendlyByteBuf) -> T,
+        handler: ClientNetworkPacketHandler<T>
+    ): () -> Unit = {
+        CobblemonSmartphone.implementation.networkManager.createClientBound(
+            identifier,
+            T::class,
+            { packet, buffer -> packet.encode(buffer) },
+            decoder,
+            handler
+        )
+    }
+
+    private inline fun <reified T : NetworkPacket<T>> serverPacketRegistration(
+        identifier: ResourceLocation,
+        noinline decoder: (FriendlyByteBuf) -> T,
+        handler: ServerNetworkPacketHandler<T>
+    ): () -> Unit = {
+        CobblemonSmartphone.implementation.networkManager.createServerBound(
+            identifier,
+            T::class,
+            { packet, buffer -> packet.encode(buffer) },
+            decoder,
+            handler
+        )
+    }
+
+    private fun generateS2CPacketInfoList(): List<() -> Unit> {
+        val list = mutableListOf<() -> Unit>()
 
         list.add(
-            PacketRegisterInfo(
+            clientPacketRegistration(
                 SyncDatapackActionsPacket.ID,
                 SyncDatapackActionsPacket::decode,
                 SyncDatapackActionsHandler
             )
         )
-        list.add(PacketRegisterInfo(SyncSmartphoneOpenStatePacket.ID, SyncSmartphoneOpenStatePacket::decode, SyncSmartphoneOpenStateHandler))
-        list.add(PacketRegisterInfo(SyncRotomEquipStatePacket.ID, SyncRotomEquipStatePacket::decode, SyncRotomEquipStateHandler))
-        list.add(PacketRegisterInfo(SyncRotomSocialSessionPacket.ID, SyncRotomSocialSessionPacket::decode, SyncRotomSocialSessionHandler))
-        list.add(PacketRegisterInfo(SyncActionOrderPacket.ID, SyncActionOrderPacket::decode, SyncActionOrderHandler))
+        list.add(clientPacketRegistration(SyncSmartphoneOpenStatePacket.ID, SyncSmartphoneOpenStatePacket::decode, SyncSmartphoneOpenStateHandler))
+        list.add(clientPacketRegistration(SyncRotomEquipStatePacket.ID, SyncRotomEquipStatePacket::decode, SyncRotomEquipStateHandler))
+        list.add(clientPacketRegistration(SyncRotomSocialSessionPacket.ID, SyncRotomSocialSessionPacket::decode, SyncRotomSocialSessionHandler))
+        list.add(clientPacketRegistration(SyncActionOrderPacket.ID, SyncActionOrderPacket::decode, SyncActionOrderHandler))
         list.add(
-            PacketRegisterInfo(
+            clientPacketRegistration(
                 SyncHiddenActionsPacket.ID,
                 SyncHiddenActionsPacket::decode,
                 SyncHiddenActionsHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            clientPacketRegistration(
                 SpeciesDetailResponsePacket.ID,
                 SpeciesDetailResponsePacket::decode,
                 SpeciesDetailResponseHandler
             )
         )
-        list.add(PacketRegisterInfo(SpeciesListResponsePacket.ID, SpeciesListResponsePacket::decode, SpeciesListResponseHandler))
+        list.add(clientPacketRegistration(SpeciesListResponsePacket.ID, SpeciesListResponsePacket::decode, SpeciesListResponseHandler))
         list.add(
-            PacketRegisterInfo(
+            clientPacketRegistration(
                 BiomeListResponsePacket.ID,
                 BiomeListResponsePacket::decode,
                 BiomeListResponseHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            clientPacketRegistration(
                 GpsSearchResultPacket.ID,
                 GpsSearchResultPacket::decode,
                 GpsSearchResultHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            clientPacketRegistration(
                 GpsSearchProgressPacket.ID,
                 GpsSearchProgressPacket::decode,
                 GpsSearchProgressHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            clientPacketRegistration(
                 StructureListResponsePacket.ID,
                 StructureListResponsePacket::decode,
                 StructureListResponseHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            clientPacketRegistration(
                 StructureSearchResultPacket.ID,
                 StructureSearchResultPacket::decode,
                 StructureSearchResultHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            clientPacketRegistration(
                 SyncQuickActionsPacket.ID,
                 SyncQuickActionsPacket::decode,
                 SyncQuickActionsHandler
             )
         )
-        list.add(PacketRegisterInfo(FeedPagePacket.ID, FeedPagePacket::decode, FeedPageHandler))
-        list.add(PacketRegisterInfo(ThreadListPacket.ID, ThreadListPacket::decode, ThreadListHandler))
-        list.add(PacketRegisterInfo(ThreadPagePacket.ID, ThreadPagePacket::decode, ThreadPageHandler))
-        list.add(PacketRegisterInfo(NewDmPacket.ID, NewDmPacket::decode, NewDmHandler))
-        list.add(PacketRegisterInfo(SyncUnreadPacket.ID, SyncUnreadPacket::decode, SyncUnreadHandler))
+        list.add(clientPacketRegistration(FeedPagePacket.ID, FeedPagePacket::decode, FeedPageHandler))
+        list.add(clientPacketRegistration(ThreadListPacket.ID, ThreadListPacket::decode, ThreadListHandler))
+        list.add(clientPacketRegistration(ThreadPagePacket.ID, ThreadPagePacket::decode, ThreadPageHandler))
+        list.add(clientPacketRegistration(NewDmPacket.ID, NewDmPacket::decode, NewDmHandler))
+        list.add(clientPacketRegistration(SyncUnreadPacket.ID, SyncUnreadPacket::decode, SyncUnreadHandler))
         list.add(
-            PacketRegisterInfo(
+            clientPacketRegistration(
                 OpenRctTrainerCardScreenPacket.ID,
                 OpenRctTrainerCardScreenPacket::decode,
                 OpenRctTrainerCardScreenHandler
             )
         )
-        list.add(PacketRegisterInfo(CallStatePacket.ID, CallStatePacket::decode, CallStateHandler))
-        list.add(PacketRegisterInfo(CallOfflinePacket.ID, CallOfflinePacket::decode, CallOfflineHandler))
-        list.add(PacketRegisterInfo(CommentsListPacket.ID, CommentsListPacket::decode, CommentsListHandler))
-        list.add(PacketRegisterInfo(ProfileResponsePacket.ID, ProfileResponsePacket::decode, ProfileResponseHandler))
-        list.add(PacketRegisterInfo(NotificationListPacket.ID, NotificationListPacket::decode, NotificationListHandler))
-        list.add(PacketRegisterInfo(PushNotificationPacket.ID, PushNotificationPacket::decode, PushNotificationHandler))
-        list.add(PacketRegisterInfo(SocialCapabilitiesPacket.ID, SocialCapabilitiesPacket::decode, SocialCapabilitiesHandler))
-        list.add(PacketRegisterInfo(SocialMutationResultPacket.ID, SocialMutationResultPacket::decode, SocialMutationResultHandler))
-        list.add(PacketRegisterInfo(FeedPostUpdatePacket.ID, FeedPostUpdatePacket::decode, FeedPostUpdateHandler))
-        list.add(PacketRegisterInfo(ThreadSummaryUpdatePacket.ID, ThreadSummaryUpdatePacket::decode, ThreadSummaryUpdateHandler))
-        list.add(PacketRegisterInfo(SocialPhotoUploadResultPacket.ID, SocialPhotoUploadResultPacket::decode, SocialPhotoUploadResultHandler))
-        list.add(PacketRegisterInfo(SocialPhotoChunkPacket.ID, SocialPhotoChunkPacket::decode, SocialPhotoChunkHandler))
-        list.add(PacketRegisterInfo(SyncSocialMutePacket.ID, SyncSocialMutePacket::decode, SyncSocialMuteHandler))
-        list.add(PacketRegisterInfo(SyncThemePacket.ID, SyncThemePacket::decode, SyncThemeHandler))
-        list.add(PacketRegisterInfo(SyncEnergyConfigPacket.ID, SyncEnergyConfigPacket::decode, SyncEnergyConfigHandler))
+        list.add(clientPacketRegistration(CallStatePacket.ID, CallStatePacket::decode, CallStateHandler))
+        list.add(clientPacketRegistration(CallOfflinePacket.ID, CallOfflinePacket::decode, CallOfflineHandler))
+        list.add(clientPacketRegistration(CommentsListPacket.ID, CommentsListPacket::decode, CommentsListHandler))
+        list.add(clientPacketRegistration(ProfileResponsePacket.ID, ProfileResponsePacket::decode, ProfileResponseHandler))
+        list.add(clientPacketRegistration(ProfileListResponsePacket.ID, ProfileListResponsePacket::decode, ProfileListResponseHandler))
+        list.add(clientPacketRegistration(NotificationListPacket.ID, NotificationListPacket::decode, NotificationListHandler))
+        list.add(clientPacketRegistration(PushNotificationPacket.ID, PushNotificationPacket::decode, PushNotificationHandler))
+        list.add(clientPacketRegistration(SocialCapabilitiesPacket.ID, SocialCapabilitiesPacket::decode, SocialCapabilitiesHandler))
+        list.add(clientPacketRegistration(SocialMutationResultPacket.ID, SocialMutationResultPacket::decode, SocialMutationResultHandler))
+        list.add(clientPacketRegistration(FeedPostUpdatePacket.ID, FeedPostUpdatePacket::decode, FeedPostUpdateHandler))
+        list.add(clientPacketRegistration(ThreadSummaryUpdatePacket.ID, ThreadSummaryUpdatePacket::decode, ThreadSummaryUpdateHandler))
+        list.add(clientPacketRegistration(SocialPhotoUploadResultPacket.ID, SocialPhotoUploadResultPacket::decode, SocialPhotoUploadResultHandler))
+        list.add(clientPacketRegistration(SocialPhotoChunkPacket.ID, SocialPhotoChunkPacket::decode, SocialPhotoChunkHandler))
+        list.add(clientPacketRegistration(SyncSocialMutePacket.ID, SyncSocialMutePacket::decode, SyncSocialMuteHandler))
+        list.add(clientPacketRegistration(SyncThemePacket.ID, SyncThemePacket::decode, SyncThemeHandler))
+        list.add(clientPacketRegistration(SyncEnergyConfigPacket.ID, SyncEnergyConfigPacket::decode, SyncEnergyConfigHandler))
         list.add(
-            PacketRegisterInfo(
+            clientPacketRegistration(
                 SyncMutedPlayersPacket.ID,
                 SyncMutedPlayersPacket::decode,
                 SyncMutedPlayersHandler
             )
         )
-        list.add(PacketRegisterInfo(OpenGpsScreenPacket.ID, OpenGpsScreenPacket::decode, OpenGpsScreenHandler))
-        list.add(PacketRegisterInfo(OpenStructureCompassScreenPacket.ID, OpenStructureCompassScreenPacket::decode, OpenStructureCompassScreenHandler))
-        list.add(PacketRegisterInfo(OpenPokeInfoScreenPacket.ID, OpenPokeInfoScreenPacket::decode, OpenPokeInfoScreenHandler))
-        list.add(PacketRegisterInfo(SyncRotomRadarPacket.ID, SyncRotomRadarPacket::decode, SyncRotomRadarHandler))
-        list.add(PacketRegisterInfo(RotomAlertPacket.ID, RotomAlertPacket::decode, RotomAlertHandler))
-        list.add(PacketRegisterInfo(SyncRotomScanPacket.ID, SyncRotomScanPacket::decode, SyncRotomScanHandler))
-        list.add(PacketRegisterInfo(RotomScanCompletePacket.ID, RotomScanCompletePacket::decode, RotomScanCompleteHandler))
-        list.add(PacketRegisterInfo(SyncRotomConfigPacket.ID, SyncRotomConfigPacket::decode, SyncRotomConfigHandler))
-        list.add(PacketRegisterInfo(SyncRotomDialogueClosePacket.ID, SyncRotomDialogueClosePacket::decode, SyncRotomDialogueCloseHandler))
-        list.add(PacketRegisterInfo(SyncSmartphoneSkinsPacket.ID, SyncSmartphoneSkinsPacket::decode, SyncSmartphoneSkinsHandler))
+        list.add(clientPacketRegistration(OpenGpsScreenPacket.ID, OpenGpsScreenPacket::decode, OpenGpsScreenHandler))
+        list.add(clientPacketRegistration(OpenStructureCompassScreenPacket.ID, OpenStructureCompassScreenPacket::decode, OpenStructureCompassScreenHandler))
+        list.add(clientPacketRegistration(OpenPokeInfoScreenPacket.ID, OpenPokeInfoScreenPacket::decode, OpenPokeInfoScreenHandler))
+        list.add(clientPacketRegistration(SyncRotomRadarPacket.ID, SyncRotomRadarPacket::decode, SyncRotomRadarHandler))
+        list.add(clientPacketRegistration(RotomAlertPacket.ID, RotomAlertPacket::decode, RotomAlertHandler))
+        list.add(clientPacketRegistration(SyncRotomScanPacket.ID, SyncRotomScanPacket::decode, SyncRotomScanHandler))
+        list.add(clientPacketRegistration(RotomScanCompletePacket.ID, RotomScanCompletePacket::decode, RotomScanCompleteHandler))
+        list.add(clientPacketRegistration(SyncRotomConfigPacket.ID, SyncRotomConfigPacket::decode, SyncRotomConfigHandler))
+        list.add(clientPacketRegistration(SyncRotomDialogueClosePacket.ID, SyncRotomDialogueClosePacket::decode, SyncRotomDialogueCloseHandler))
+        list.add(clientPacketRegistration(SyncRotomDroneStatePacket.ID, SyncRotomDroneStatePacket::decode, SyncRotomDroneStateHandler))
+        list.add(clientPacketRegistration(SyncSmartphoneSkinsPacket.ID, SyncSmartphoneSkinsPacket::decode, SyncSmartphoneSkinsHandler))
+        list.add(clientPacketRegistration(SyncDatapackScreensPacket.ID, SyncDatapackScreensPacket::decode, SyncDatapackScreensHandler))
+        list.add(clientPacketRegistration(SyncDatapackScreenDataPacket.ID, SyncDatapackScreenDataPacket::decode, SyncDatapackScreenDataHandler))
+        list.add(clientPacketRegistration(OpenDatapackScreenPacket.ID, OpenDatapackScreenPacket::decode, OpenDatapackScreenHandler))
+        list.add(clientPacketRegistration(InstallUpgradeResultPacket.ID, InstallUpgradeResultPacket::decode, InstallUpgradeResultHandler))
+        list.add(clientPacketRegistration(SyncNotesPacket.ID, SyncNotesPacket::decode, SyncNotesHandler))
+        list.add(clientPacketRegistration(SyncPersonalCalendarPacket.ID, SyncPersonalCalendarPacket::decode, SyncPersonalCalendarHandler))
+        list.add(clientPacketRegistration(SyncServerCalendarPacket.ID, SyncServerCalendarPacket::decode, SyncServerCalendarHandler))
 
         return list
     }
 
-    private fun generateC2SPacketInfoList(): List<PacketRegisterInfo<*>> {
-        val list = mutableListOf<PacketRegisterInfo<*>>()
+    private fun generateC2SPacketInfoList(): List<() -> Unit> {
+        val list = mutableListOf<() -> Unit>()
 
-        list.add(PacketRegisterInfo(HealPokemonPacket.ID, HealPokemonPacket::decode, HealPokemonHandler))
-        list.add(PacketRegisterInfo(OpenPCPacket.ID, OpenPCPacket::decode, OpenPCHandler))
-        list.add(PacketRegisterInfo(OpenEnderChestPacket.ID, OpenEnderChestPacket::decode, OpenEnderChestHandler))
+        list.add(serverPacketRegistration(HealPokemonPacket.ID, HealPokemonPacket::decode, HealPokemonHandler))
+        list.add(serverPacketRegistration(OpenPCPacket.ID, OpenPCPacket::decode, OpenPCHandler))
+        list.add(serverPacketRegistration(OpenEnderChestPacket.ID, OpenEnderChestPacket::decode, OpenEnderChestHandler))
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 OpenCobblenavPokenavPacket.ID,
                 OpenCobblenavPokenavPacket::decode,
                 OpenCobblenavPokenavHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 OpenCobblenavFishingnavPacket.ID,
                 OpenCobblenavFishingnavPacket::decode,
                 OpenCobblenavFishingnavHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 OpenCobbledollarsShopPacket.ID,
                 OpenCobbledollarsShopPacket::decode,
                 OpenCobbledollarsShopHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 OpenWaystonesWarpStonePacket.ID,
                 OpenWaystonesWarpStonePacket::decode,
                 OpenWaystonesWarpStoneHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 OpenTomsStorageTerminalPacket.ID,
                 OpenTomsStorageTerminalPacket::decode,
                 OpenTomsStorageTerminalHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 OpenRefinedStorageGridPacket.ID,
                 OpenRefinedStorageGridPacket::decode,
                 OpenRefinedStorageGridHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 OpenAE2TerminalPacket.ID,
                 OpenAE2TerminalPacket::decode,
                 OpenAE2TerminalHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 OpenAE2CraftingTerminalPacket.ID,
                 OpenAE2CraftingTerminalPacket::decode,
                 OpenAE2CraftingTerminalHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 OpenRctTrainerCardPacket.ID,
                 OpenRctTrainerCardPacket::decode,
                 OpenRctTrainerCardHandler
             )
         )
-        list.add(PacketRegisterInfo(OpenPokedexPacket.ID, OpenPokedexPacket::decode, OpenPokedexHandler))
-        list.add(PacketRegisterInfo(CompletePokedexScanPacket.ID, CompletePokedexScanPacket::decode, CompletePokedexScanHandler))
-        list.add(PacketRegisterInfo(StartPokedexScanPacket.ID, StartPokedexScanPacket::decode, StartPokedexScanHandler))
+        list.add(serverPacketRegistration(OpenPokedexPacket.ID, OpenPokedexPacket::decode, OpenPokedexHandler))
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 OpenPatchouliBookPacket.ID,
                 OpenPatchouliBookPacket::decode,
                 OpenPatchouliBookHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 ExecuteDatapackActionPacket.ID,
                 ExecuteDatapackActionPacket::decode,
                 ExecuteDatapackActionHandler
             )
         )
-        list.add(PacketRegisterInfo(SaveActionOrderPacket.ID, SaveActionOrderPacket::decode, SaveActionOrderHandler))
-        list.add(PacketRegisterInfo(SaveThemePacket.ID, SaveThemePacket::decode, SaveThemeHandler))
+        list.add(serverPacketRegistration(SaveActionOrderPacket.ID, SaveActionOrderPacket::decode, SaveActionOrderHandler))
+        list.add(serverPacketRegistration(SaveThemePacket.ID, SaveThemePacket::decode, SaveThemeHandler))
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 SaveHiddenActionsPacket.ID,
                 SaveHiddenActionsPacket::decode,
                 SaveHiddenActionsHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 OpenCraftingTablePacket.ID,
                 OpenCraftingTablePacket::decode,
                 OpenCraftingTableHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 RequestSpeciesDetailPacket.ID,
                 RequestSpeciesDetailPacket::decode,
                 RequestSpeciesDetailHandler
             )
         )
-        list.add(PacketRegisterInfo(RequestSpeciesListPacket.ID, RequestSpeciesListPacket::decode, RequestSpeciesListHandler))
+        list.add(serverPacketRegistration(RequestSpeciesListPacket.ID, RequestSpeciesListPacket::decode, RequestSpeciesListHandler))
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 RequestBiomeListPacket.ID,
                 RequestBiomeListPacket::decode,
                 RequestBiomeListHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 RequestGpsSearchPacket.ID,
                 RequestGpsSearchPacket::decode,
                 RequestGpsSearchHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 RequestStructureListPacket.ID,
                 RequestStructureListPacket::decode,
                 RequestStructureListHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 RequestStructureSearchPacket.ID,
                 RequestStructureSearchPacket::decode,
                 RequestStructureSearchHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 SaveQuickActionsPacket.ID,
                 SaveQuickActionsPacket::decode,
                 SaveQuickActionsHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 RequestFeedPagePacket.ID,
                 RequestFeedPagePacket::decode,
                 RequestFeedPageHandler
             )
         )
-        list.add(PacketRegisterInfo(CreatePostPacket.ID, CreatePostPacket::decode, CreatePostHandler))
-        list.add(PacketRegisterInfo(UploadSocialPhotoPacket.ID, UploadSocialPhotoPacket::decode, UploadSocialPhotoHandler))
-        list.add(PacketRegisterInfo(RequestSocialPhotoPacket.ID, RequestSocialPhotoPacket::decode, RequestSocialPhotoHandler))
-        list.add(PacketRegisterInfo(LikePostPacket.ID, LikePostPacket::decode, LikePostHandler))
-        list.add(PacketRegisterInfo(DeletePostPacket.ID, DeletePostPacket::decode, DeletePostHandler))
-        list.add(PacketRegisterInfo(AddCommentPacket.ID, AddCommentPacket::decode, AddCommentHandler))
-        list.add(PacketRegisterInfo(DeleteCommentPacket.ID, DeleteCommentPacket::decode, DeleteCommentHandler))
-        list.add(PacketRegisterInfo(RequestCommentsPacket.ID, RequestCommentsPacket::decode, RequestCommentsHandler))
-        list.add(PacketRegisterInfo(RequestProfilePacket.ID, RequestProfilePacket::decode, RequestProfileHandler))
-        list.add(PacketRegisterInfo(UpdateProfilePacket.ID, UpdateProfilePacket::decode, UpdateProfileHandler))
-        list.add(PacketRegisterInfo(ToggleFollowPacket.ID, ToggleFollowPacket::decode, ToggleFollowHandler))
-        list.add(PacketRegisterInfo(RequestNotificationsPacket.ID, RequestNotificationsPacket::decode, RequestNotificationsHandler))
-        list.add(PacketRegisterInfo(MarkNotificationReadPacket.ID, MarkNotificationReadPacket::decode, MarkNotificationReadHandler))
+        list.add(serverPacketRegistration(CreatePostPacket.ID, CreatePostPacket::decode, CreatePostHandler))
+        list.add(serverPacketRegistration(UploadSocialPhotoPacket.ID, UploadSocialPhotoPacket::decode, UploadSocialPhotoHandler))
+        list.add(serverPacketRegistration(RequestSocialPhotoPacket.ID, RequestSocialPhotoPacket::decode, RequestSocialPhotoHandler))
+        list.add(serverPacketRegistration(LikePostPacket.ID, LikePostPacket::decode, LikePostHandler))
+        list.add(serverPacketRegistration(DeletePostPacket.ID, DeletePostPacket::decode, DeletePostHandler))
+        list.add(serverPacketRegistration(AddCommentPacket.ID, AddCommentPacket::decode, AddCommentHandler))
+        list.add(serverPacketRegistration(DeleteCommentPacket.ID, DeleteCommentPacket::decode, DeleteCommentHandler))
+        list.add(serverPacketRegistration(RequestCommentsPacket.ID, RequestCommentsPacket::decode, RequestCommentsHandler))
+        list.add(serverPacketRegistration(RequestProfilePacket.ID, RequestProfilePacket::decode, RequestProfileHandler))
+        list.add(serverPacketRegistration(UpdateProfilePacket.ID, UpdateProfilePacket::decode, UpdateProfileHandler))
+        list.add(serverPacketRegistration(ToggleFollowPacket.ID, ToggleFollowPacket::decode, ToggleFollowHandler))
+        list.add(serverPacketRegistration(PinPostPacket.ID, PinPostPacket::decode, PinPostHandler))
+        list.add(serverPacketRegistration(RequestProfileListPacket.ID, RequestProfileListPacket::decode, RequestProfileListHandler))
+        list.add(serverPacketRegistration(RequestNotificationsPacket.ID, RequestNotificationsPacket::decode, RequestNotificationsHandler))
+        list.add(serverPacketRegistration(MarkNotificationReadPacket.ID, MarkNotificationReadPacket::decode, MarkNotificationReadHandler))
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 RequestThreadListPacket.ID,
                 RequestThreadListPacket::decode,
                 RequestThreadListHandler
             )
         )
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 RequestThreadPagePacket.ID,
                 RequestThreadPagePacket::decode,
                 RequestThreadPageHandler
             )
         )
-        list.add(PacketRegisterInfo(SendDmPacket.ID, SendDmPacket::decode, SendDmHandler))
+        list.add(serverPacketRegistration(SendDmPacket.ID, SendDmPacket::decode, SendDmHandler))
         list.add(
-            PacketRegisterInfo(
+            serverPacketRegistration(
                 MarkThreadReadPacket.ID,
                 MarkThreadReadPacket::decode,
                 MarkThreadReadHandler
             )
         )
-        list.add(PacketRegisterInfo(CallActionPacket.ID, CallActionPacket::decode, CallActionHandler))
-        list.add(PacketRegisterInfo(SaveSocialMutePacket.ID, SaveSocialMutePacket::decode, SaveSocialMuteHandler))
-        list.add(PacketRegisterInfo(MutePlayerPacket.ID, MutePlayerPacket::decode, MutePlayerHandler))
-        list.add(PacketRegisterInfo(ChallengeBattlePacket.ID, ChallengeBattlePacket::decode, ChallengeBattleHandler))
-        list.add(PacketRegisterInfo(ChallengeTradePacket.ID, ChallengeTradePacket::decode, ChallengeTradeHandler))
-        list.add(PacketRegisterInfo(VotePollPacket.ID, VotePollPacket::decode, VotePollHandler))
-        list.add(PacketRegisterInfo(ReportContentPacket.ID, ReportContentPacket::decode, ReportContentHandler))
-        list.add(PacketRegisterInfo(SetSmartphoneOpenStatePacket.ID, SetSmartphoneOpenStatePacket::decode, SetSmartphoneOpenStateHandler))
-        list.add(PacketRegisterInfo(SaveRotomRadarPacket.ID, SaveRotomRadarPacket::decode, SaveRotomRadarHandler))
-        list.add(PacketRegisterInfo(SetRotomScanPriorityPacket.ID, SetRotomScanPriorityPacket::decode, SetRotomScanPriorityHandler))
-        list.add(PacketRegisterInfo(CloseRotomDialoguePacket.ID, CloseRotomDialoguePacket::decode, CloseRotomDialogueHandler))
-        list.add(PacketRegisterInfo(FuseRotomPacket.ID, FuseRotomPacket::decode, FuseRotomHandler))
-        list.add(PacketRegisterInfo(DefuseRotomPacket.ID, DefuseRotomPacket::decode, DefuseRotomHandler))
-        list.add(PacketRegisterInfo(SaveSkinPacket.ID, SaveSkinPacket::decode, SaveSkinHandler))
+        list.add(serverPacketRegistration(CallActionPacket.ID, CallActionPacket::decode, CallActionHandler))
+        list.add(serverPacketRegistration(SaveSocialMutePacket.ID, SaveSocialMutePacket::decode, SaveSocialMuteHandler))
+        list.add(serverPacketRegistration(MutePlayerPacket.ID, MutePlayerPacket::decode, MutePlayerHandler))
+        list.add(serverPacketRegistration(ChallengeBattlePacket.ID, ChallengeBattlePacket::decode, ChallengeBattleHandler))
+        list.add(serverPacketRegistration(ChallengeTradePacket.ID, ChallengeTradePacket::decode, ChallengeTradeHandler))
+        list.add(serverPacketRegistration(VotePollPacket.ID, VotePollPacket::decode, VotePollHandler))
+        list.add(serverPacketRegistration(ReportContentPacket.ID, ReportContentPacket::decode, ReportContentHandler))
+        list.add(serverPacketRegistration(SetSmartphoneOpenStatePacket.ID, SetSmartphoneOpenStatePacket::decode, SetSmartphoneOpenStateHandler))
+        list.add(serverPacketRegistration(SaveRotomRadarPacket.ID, SaveRotomRadarPacket::decode, SaveRotomRadarHandler))
+        list.add(serverPacketRegistration(SetRotomScanPriorityPacket.ID, SetRotomScanPriorityPacket::decode, SetRotomScanPriorityHandler))
+        list.add(serverPacketRegistration(CloseRotomDialoguePacket.ID, CloseRotomDialoguePacket::decode, CloseRotomDialogueHandler))
+        list.add(serverPacketRegistration(FuseRotomPacket.ID, FuseRotomPacket::decode, FuseRotomHandler))
+        list.add(serverPacketRegistration(DefuseRotomPacket.ID, DefuseRotomPacket::decode, DefuseRotomHandler))
+        list.add(serverPacketRegistration(RotomDroneStatePacket.ID, RotomDroneStatePacket::decode, RotomDroneStateHandler))
+        list.add(serverPacketRegistration(SaveSkinPacket.ID, SaveSkinPacket::decode, SaveSkinHandler))
+        list.add(serverPacketRegistration(RequestDatapackScreenDataPacket.ID, RequestDatapackScreenDataPacket::decode, RequestDatapackScreenDataHandler))
+        list.add(serverPacketRegistration(ExecuteDatapackScreenActionPacket.ID, ExecuteDatapackScreenActionPacket::decode, ExecuteDatapackScreenActionHandler))
+        list.add(serverPacketRegistration(InstallUpgradePacket.ID, InstallUpgradePacket::decode, InstallUpgradeHandler))
+        list.add(serverPacketRegistration(SaveNotesPacket.ID, SaveNotesPacket::decode, SaveNotesHandler))
+        list.add(serverPacketRegistration(SavePersonalCalendarPacket.ID, SavePersonalCalendarPacket::decode, SavePersonalCalendarHandler))
+        list.add(serverPacketRegistration(UpsertServerCalendarEventPacket.ID, UpsertServerCalendarEventPacket::decode, UpsertServerCalendarEventHandler))
+        list.add(serverPacketRegistration(DeleteServerCalendarEventPacket.ID, DeleteServerCalendarEventPacket::decode, DeleteServerCalendarEventHandler))
 
         return list
     }

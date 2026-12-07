@@ -1,6 +1,8 @@
 package com.nbp.cobblemon_smartphone.compat
 
 import com.nbp.cobblemon_smartphone.CobblemonSmartphone
+import com.nbp.cobblemon_smartphone.actions.OpenRefinedStorageAction
+import com.nbp.cobblemon_smartphone.api.SmartphoneStorageLinkRegistry
 import com.nbp.cobblemon_smartphone.compat.accessories.AccessoriesCompat
 import com.nbp.cobblemon_smartphone.compat.trinkets.TrinketsCompat
 import com.nbp.cobblemon_smartphone.item.SmartphoneItem
@@ -28,7 +30,7 @@ object SmartphoneCompatManager {
             try {
                 TrinketsCompat.register()
                 CobblemonSmartphone.LOGGER.info("Trinkets compatibility initialized successfully")
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 CobblemonSmartphone.LOGGER.error("Failed to initialize Trinkets compatibility", e)
                 trinketsLoaded = false
             }
@@ -39,11 +41,15 @@ object SmartphoneCompatManager {
             CobblemonSmartphone.LOGGER.info("Accessories compatibility initialized successfully")
         }
 
+        if (FabricLoader.getInstance().isModLoaded(OpenRefinedStorageAction.MOD_ID)) {
+            CobblemonSmartphone.LOGGER.warn("Refined Storage integration is unavailable in the 1.20.1 Fabric backport")
+        }
+
         if (FabricLoader.getInstance().isModLoaded("team_reborn_energy")) {
             try {
                 com.nbp.cobblemon_smartphone.compat.energy.SmartphoneFabricEnergyStorage.register()
                 CobblemonSmartphone.LOGGER.info("TeamReborn Energy compatibility initialized successfully")
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 CobblemonSmartphone.LOGGER.error("Failed to initialize TeamReborn Energy compatibility", e)
             }
         }
@@ -68,7 +74,7 @@ object SmartphoneCompatManager {
         if (!trinketsLoaded) return null
         return try {
             TrinketsCompat.getEquippedSmartphone(player)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             CobblemonSmartphone.LOGGER.error("Error checking Trinkets slots", e)
             null
         }
@@ -83,7 +89,7 @@ object SmartphoneCompatManager {
         if (!accessoriesLoaded) return null
         return try {
             AccessoriesCompat.getEquippedSmartphone(player)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             CobblemonSmartphone.LOGGER.error("Error checking Accessories slots", e)
             null
         }

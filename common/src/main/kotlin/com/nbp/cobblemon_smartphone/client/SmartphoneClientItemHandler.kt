@@ -1,4 +1,5 @@
 package com.nbp.cobblemon_smartphone.client
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 
 import com.cobblemon.mod.common.CobblemonSounds
 import com.nbp.cobblemon_smartphone.client.gui.SmartphoneScreen
@@ -23,7 +24,7 @@ object SmartphoneClientItemHandler {
             return false
         }
         Minecraft.getInstance().setScreen(SmartphoneScreen(model, stack))
-        player.playSound(CobblemonSounds.PC_ON, 0.5f, 1f)
+        player.playSound(SmartphoneSoundCompat.POKEDEX_OPEN, 0.5f, 1f)
         return true
     }
 }

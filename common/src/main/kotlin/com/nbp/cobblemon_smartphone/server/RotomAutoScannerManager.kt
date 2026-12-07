@@ -2,7 +2,6 @@ package com.nbp.cobblemon_smartphone.server
 import com.nbp.cobblemon_smartphone.util.withColor
 
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
-import com.cobblemon.mod.common.api.pokemon.stats.Stats
 import com.nbp.cobblemon_smartphone.CobblemonSmartphone
 import com.nbp.cobblemon_smartphone.energy.consumeEnergy
 import com.nbp.cobblemon_smartphone.energy.hasEnoughEnergy
@@ -10,7 +9,7 @@ import com.nbp.cobblemon_smartphone.network.packet.RotomScanCompletePacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncRotomDialogueClosePacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncRotomScanPacket
 import com.nbp.cobblemon_smartphone.rotom.RotomRadarConfig
-import com.nbp.cobblemon_smartphone.social.SmartphoneDexData
+import com.nbp.cobblemon_smartphone.server.RotomResearchData
 import com.nbp.cobblemon_smartphone.util.RotomScannerHelper
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
 import net.minecraft.ChatFormatting
@@ -50,9 +49,20 @@ object RotomAutoScannerManager {
     private val playerSessions = ConcurrentHashMap<UUID, PlayerScanSession>()
     private val scanCooldowns = ConcurrentHashMap<String, Long>() // key = "playerUuid:entityId", value = timestamp
 
+    fun clearPlayerCooldowns(playerUuid: UUID) {
+        val prefix = "$playerUuid:"
+        scanCooldowns.keys.removeIf { it.startsWith(prefix) }
+    }
+
+    fun clearAll() {
+        playerSessions.clear()
+        scanCooldowns.clear()
+    }
+
     fun setPlayerPriorityTarget(player: ServerPlayer, target: PokemonEntity) {
+        if (!CobblemonSmartphone.config.features.enableRotom) return
         if (!CobblemonSmartphone.config.features.enableScanner) return
-        if (RotomServerManager.isPlayerInPhotoMode(player.uuid)) return
+        if (RotomServerManager.isPlayerInPhotoMode(player.uuid) || RotomDroneServerManager.isPlayerInDrone(player.uuid)) return
         val rotomConfig = CobblemonSmartphone.config.rotom
 
         if (!rotomConfig.enableManualScanPriority) {
@@ -67,8 +77,7 @@ object RotomAutoScannerManager {
         if (player.distanceToSqr(target) > rotomConfig.scanRadiusSqr) return
         if (rotomConfig.requireLineOfSight && !player.hasLineOfSight(target)) return
 
-        val dex = SmartphoneDexData.get(player.server)
-        val isUnreg = RotomScannerHelper.isUnregisteredOrNewFor(dex, player, target)
+        val isUnreg = RotomScannerHelper.isUnregisteredOrNewFor(player, target)
 
         if (!isUnreg && !rotomConfig.allowScanAlreadyRegistered) {
             player.displayClientMessage(
@@ -120,6 +129,7 @@ object RotomAutoScannerManager {
     }
 
     fun tick(server: MinecraftServer) {
+        if (!CobblemonSmartphone.config.features.enableRotom) return
         if (!CobblemonSmartphone.config.features.enableScanner) return
         val rotomConfig = CobblemonSmartphone.config.rotom
 
@@ -139,6 +149,22 @@ object RotomAutoScannerManager {
             val rotomPhone = SmartphoneHelper.getEquippedRotomPhone(player)
             if (rotomPhone == null || !player.isAlive || player.isSpectator) {
                 if (session.targetEntityId != -1 || session.phase != ScanPhase.IDLE) {
+                    session.targetEntityId = -1
+                    session.phase = ScanPhase.IDLE
+                    session.phaseTicks = 0
+                    session.prioritizedEntityId = null
+                    broadcastScanSync(player, session)
+                }
+                continue
+            }
+
+            // Bloqueia completamente o auto-scan enquanto o jogador estiver pilotando o Rotom Drone
+            if (RotomDroneServerManager.isPlayerInDrone(player.uuid)) {
+                if (session.isDialogueOpen) {
+                    session.isDialogueOpen = false
+                    sendToNearby(player, SyncRotomDialogueClosePacket(player.uuid))
+                }
+                if (session.targetEntityId != -1 || session.phase != ScanPhase.IDLE || session.prioritizedEntityId != null) {
                     session.targetEntityId = -1
                     session.phase = ScanPhase.IDLE
                     session.phaseTicks = 0
@@ -255,21 +281,20 @@ object RotomAutoScannerManager {
                     continue
                 }
 
-                // Bloqueia o auto scan se o jogador estiver em modo foto (câmera / selfie)
-                if (RotomServerManager.isPlayerInPhotoMode(player.uuid)) {
+                // Bloqueia o auto scan se o jogador estiver em modo foto (câmera / selfie) ou pilotando o Rotom Drone
+                if (RotomServerManager.isPlayerInPhotoMode(player.uuid) || RotomDroneServerManager.isPlayerInDrone(player.uuid)) {
                     continue
                 }
 
                 // Validate current target
                 if (session.targetEntityId != -1 && session.phase != ScanPhase.IDLE) {
                     val current = player.serverLevel().getEntity(session.targetEntityId) as? PokemonEntity
-                    val dex = SmartphoneDexData.get(player.server)
                     val isValid = current != null &&
                         current.isAlive &&
                         !current.pokemon.isFainted() &&
                         player.distanceToSqr(current) <= rotomConfig.scanRadiusSqr &&
                         (!rotomConfig.requireLineOfSight || player.hasLineOfSight(current)) &&
-                        RotomScannerHelper.isUnregisteredOrNewFor(dex, player, current)
+                        RotomScannerHelper.isUnregisteredOrNewFor(player, current)
 
                     if (!isValid) {
                         session.phase = ScanPhase.RETURNING
@@ -281,7 +306,6 @@ object RotomAutoScannerManager {
 
                 // If no active target, search within scanRadius for unregistered Pokémon
                 if (session.targetEntityId == -1 || session.phase == ScanPhase.IDLE) {
-                    val dex = SmartphoneDexData.get(player.server)
                     val aabb = player.boundingBox.inflate(rotomConfig.scanRadius)
                     val candidates = player.serverLevel().getEntitiesOfClass(PokemonEntity::class.java, aabb) { entity ->
                         entity.isAlive &&
@@ -289,7 +313,7 @@ object RotomAutoScannerManager {
                             player.distanceToSqr(entity) <= rotomConfig.scanRadiusSqr &&
                             (scanCooldowns["${player.uuid}:${entity.id}"] ?: 0L) <= now &&
                             (!rotomConfig.requireLineOfSight || player.hasLineOfSight(entity)) &&
-                            RotomScannerHelper.isUnregisteredOrNewFor(dex, player, entity)
+                            RotomScannerHelper.isUnregisteredOrNewFor(player, entity)
                     }
 
                     if (candidates.isNotEmpty()) {
@@ -373,16 +397,19 @@ object RotomAutoScannerManager {
     private fun completeScan(player: ServerPlayer, session: PlayerScanSession, entity: PokemonEntity) {
         val rotomConfig = CobblemonSmartphone.config.rotom
         val pokemon = entity.pokemon
-        val dex = SmartphoneDexData.get(player.server)
-        val isUnregistered = RotomScannerHelper.isUnregisteredOrNewFor(dex, player, entity)
+        val isUnregistered = RotomScannerHelper.isUnregisteredOrNewFor(player, entity)
 
-        val ivTotal = Stats.PERMANENT.sumOf { stat -> pokemon.ivs.getOrDefault(stat) }
+        val ivTotal = RotomScannerHelper.getEffectiveBattleTotal(pokemon)
         val ivPercent = (ivTotal * 100) / 186
         val level = pokemon.level
         val nature = pokemon.nature.name.path
 
         if (isUnregistered && rotomConfig.registerUnregisteredToDex) {
-            dex.recordEncounter(player, pokemon.species.resourceIdentifier, caught = entity.owner === player)
+            RotomResearchData.get(player.server).markSeen(
+                player.uuid,
+                pokemon.species.resourceIdentifier.toString(),
+                owned = entity.owner === player
+            )
         }
 
         val radarConfig = RotomServerManager.getPlayerConfig(player.uuid) ?: RotomRadarConfig()

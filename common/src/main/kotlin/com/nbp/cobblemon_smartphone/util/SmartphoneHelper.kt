@@ -2,6 +2,7 @@ package com.nbp.cobblemon_smartphone.util
 
 import com.cobblemon.mod.common.pokemon.Pokemon
 import com.nbp.cobblemon_smartphone.CobblemonSmartphone
+import com.nbp.cobblemon_smartphone.compat.itemstack.*
 import com.nbp.cobblemon_smartphone.item.SmartphoneColor
 import com.nbp.cobblemon_smartphone.item.SmartphoneItem
 import com.nbp.cobblemon_smartphone.registry.CobblemonSmartphoneItems
@@ -19,12 +20,22 @@ object SmartphoneHelper {
     var contextColor: SmartphoneColor? = null
 
     fun getSmartphone(player: Player): ItemStack? {
-        // If a specific smartphone context is set (e.g. from right-clicking it), use it
-        contextSmartphone?.let { if (it.item is SmartphoneItem) return it }
+        // Only honor the client-side UI context on the logical client; on the integrated server
+        // (Singleplayer / LAN host), contextSmartphone belongs to the local host UI and must never
+        // be returned for server-side logic or LAN guests.
+        if (player.level().isClientSide) {
+            contextSmartphone?.let { if (it.item is SmartphoneItem) return it }
+        }
         // Otherwise fall back to platform compat (Trinkets/Curios/inventory)
         return getSmartphoneImpl?.invoke(player)
             ?: player.inventory.items.firstOrNull { it.item is SmartphoneItem }
             ?: (if (player.offhandItem.item is SmartphoneItem) player.offhandItem else null)
+    }
+
+    fun clearClientContext() {
+        contextSmartphone = null
+        contextColor = null
+        syncedRotomEnabled = null
     }
 
     const val ROTOM_PHONE_TAG = "is_rotom"
@@ -33,26 +44,40 @@ object SmartphoneHelper {
     const val ROTOM_ACCESSORY_TAG = "rotom_accessory"
     const val ROTOM_RIBBON_COLOR_TAG = "rotom_ribbon_color"
     const val ROTOM_ACCESSORY_COLOR_TAG = "rotom_accessory_color"
-    const val ROTOM_DYE_COLOR_TAG = "cobblemon_smartphone:dye_color"
+
+    /**
+     * Client-side synced value from SyncRotomConfigPacket (null on dedicated server or before join).
+     */
+    @Volatile
+    var syncedRotomEnabled: Boolean? = null
+
+    fun isRotomEnabled(isClientSide: Boolean = true): Boolean {
+        return if (isClientSide) {
+            syncedRotomEnabled ?: CobblemonSmartphone.config.features.enableRotom
+        } else {
+            CobblemonSmartphone.config.features.enableRotom
+        }
+    }
 
     fun getDyeDisplayRgb(color: DyeColor): Int {
-        return when (color) {
-            DyeColor.WHITE -> 0xF9FFFE
-            DyeColor.ORANGE -> 0xF9801D
-            DyeColor.MAGENTA -> 0xC74EBD
-            DyeColor.LIGHT_BLUE -> 0x3AB3DA
-            DyeColor.YELLOW -> 0xFED83D
-            DyeColor.LIME -> 0x80C71F
-            DyeColor.PINK -> 0xFF69B4
-            DyeColor.GRAY -> 0x555E62
-            DyeColor.LIGHT_GRAY -> 0xA8A8A2
-            DyeColor.CYAN -> 0x169C9C
-            DyeColor.PURPLE -> 0x8932B8
-            DyeColor.BLUE -> 0x3C44AA
-            DyeColor.BROWN -> 0x835432
-            DyeColor.GREEN -> 0x5E7C16
-            DyeColor.RED -> 0xE02E26
-            DyeColor.BLACK -> 0x2D2D32
+        return when (color.serializedName) {
+            "white" -> 0xF9FFFE
+            "orange" -> 0xF9801D
+            "magenta" -> 0xC74EBD
+            "light_blue" -> 0x3AB3DA
+            "yellow" -> 0xFED83D
+            "lime" -> 0x80C71F
+            "pink" -> 0xFF69B4
+            "gray" -> 0x555E62
+            "light_gray" -> 0xA8A8A2
+            "cyan" -> 0x169C9C
+            "purple" -> 0x8932B8
+            "blue" -> 0x3C44AA
+            "brown" -> 0x835432
+            "green" -> 0x5E7C16
+            "red" -> 0xE02E26
+            "black" -> 0x2D2D32
+            else -> 0xFFFFFF
         }
     }
 
@@ -70,15 +95,10 @@ object SmartphoneHelper {
     }
 
     fun ItemStack.getAccessoryDyeColor(defaultColor: DyeColor = DyeColor.PINK): DyeColor {
-        val stackTag = this.getTag()
-        val dyed = if (stackTag != null && stackTag.contains(ROTOM_DYE_COLOR_TAG, CompoundTag.TAG_INT.toInt())) {
-            stackTag.getInt(ROTOM_DYE_COLOR_TAG)
-        } else {
-            null
-        }
-        val customData = this.getTag()
+        val dyed = this.get(DataComponents.DYED_COLOR)
+        val customData = this.get(DataComponents.CUSTOM_DATA)
         if (customData != null) {
-            val tag = customData.copy()
+            val tag = customData.copyTag()
             val colorName = when {
                 tag.contains(ROTOM_ACCESSORY_COLOR_TAG) -> tag.getString(ROTOM_ACCESSORY_COLOR_TAG)
                 tag.contains(ROTOM_RIBBON_COLOR_TAG) -> tag.getString(ROTOM_RIBBON_COLOR_TAG)
@@ -87,48 +107,48 @@ object SmartphoneHelper {
             if (colorName != null) {
                 val byName = DyeColor.byName(colorName, null)
                 if (byName != null) {
-                    if (dyed != null && (dyed and 0xFFFFFF) != getDyeDisplayRgb(byName)) {
-                        return findClosestDyeColor(dyed)
+                    if (dyed != null && (dyed.rgb() and 0xFFFFFF) != getDyeDisplayRgb(byName)) {
+                        return findClosestDyeColor(dyed.rgb())
                     }
                     return byName
                 }
             }
         }
         if (dyed != null) {
-            return findClosestDyeColor(dyed)
+            return findClosestDyeColor(dyed.rgb())
         }
         return defaultColor
     }
 
     fun ItemStack.getRibbonDyeColor(): DyeColor? {
-        val customData = this.getTag()
-        val hasTag = customData != null && (customData.copy().contains(ROTOM_ACCESSORY_COLOR_TAG) || customData.copy().contains(ROTOM_RIBBON_COLOR_TAG))
-        val dyed = customData?.contains(ROTOM_DYE_COLOR_TAG, CompoundTag.TAG_INT.toInt()) == true
-        if (!hasTag && !dyed) return null
+        val customData = this.get(DataComponents.CUSTOM_DATA)
+        val hasTag = customData != null && (customData.copyTag().contains(ROTOM_ACCESSORY_COLOR_TAG) || customData.copyTag().contains(ROTOM_RIBBON_COLOR_TAG))
+        val dyed = this.get(DataComponents.DYED_COLOR)
+        if (!hasTag && dyed == null) return null
         return getAccessoryDyeColor(DyeColor.PINK)
     }
 
     fun ItemStack.getBowtieDyeColor(): DyeColor? {
-        val customData = this.getTag()
-        val hasTag = customData != null && (customData.copy().contains(ROTOM_ACCESSORY_COLOR_TAG) || customData.copy().contains(ROTOM_RIBBON_COLOR_TAG))
-        val dyed = customData?.contains(ROTOM_DYE_COLOR_TAG, CompoundTag.TAG_INT.toInt()) == true
-        if (!hasTag && !dyed) return null
+        val customData = this.get(DataComponents.CUSTOM_DATA)
+        val hasTag = customData != null && (customData.copyTag().contains(ROTOM_ACCESSORY_COLOR_TAG) || customData.copyTag().contains(ROTOM_RIBBON_COLOR_TAG))
+        val dyed = this.get(DataComponents.DYED_COLOR)
+        if (!hasTag && dyed == null) return null
         return getAccessoryDyeColor(DyeColor.LIGHT_BLUE)
     }
 
     fun ItemStack.setAccessoryDyeColor(color: DyeColor?) {
-        val existingData = this.getTag()
-        val tag = existingData?.copy() ?: CompoundTag()
+        val existingData = this.get(DataComponents.CUSTOM_DATA)
+        val tag = existingData?.copyTag() ?: CompoundTag()
         if (color != null) {
             tag.putString(ROTOM_ACCESSORY_COLOR_TAG, color.serializedName)
             tag.putString(ROTOM_RIBBON_COLOR_TAG, color.serializedName)
-            tag.putInt(ROTOM_DYE_COLOR_TAG, getDyeDisplayRgb(color))
+            this.set(DataComponents.DYED_COLOR, DyedItemColor(getDyeDisplayRgb(color), false))
         } else {
             tag.remove(ROTOM_ACCESSORY_COLOR_TAG)
             tag.remove(ROTOM_RIBBON_COLOR_TAG)
-            tag.remove(ROTOM_DYE_COLOR_TAG)
+            this.remove(DataComponents.DYED_COLOR)
         }
-        if (tag.isEmpty) this.setTag(null) else this.setTag(tag)
+        this.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
     }
 
     fun ItemStack.setRibbonDyeColor(color: DyeColor?) = setAccessoryDyeColor(color)
@@ -161,31 +181,31 @@ object SmartphoneHelper {
 
     fun ItemStack.isRotomPhone(): Boolean {
         if (this.item !is SmartphoneItem) return false
-        val customData = this.getTag() ?: return false
-        val tag = customData.copy()
+        val customData = this.get(DataComponents.CUSTOM_DATA) ?: return false
+        val tag = customData.copyTag()
         return tag.getBoolean(ROTOM_PHONE_TAG) || tag.getBoolean(ROTOM_PHONE_ALT_TAG)
     }
 
     fun ItemStack.setRotomPhone(isRotom: Boolean = true) {
-        val existingData = this.getTag()
-        val tag = existingData?.copy() ?: CompoundTag()
+        val existingData = this.get(DataComponents.CUSTOM_DATA)
+        val tag = existingData?.copyTag() ?: CompoundTag()
         tag.putBoolean(ROTOM_PHONE_TAG, isRotom)
         tag.putBoolean(ROTOM_PHONE_ALT_TAG, isRotom)
-        this.setTag(tag)
+        this.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
     }
 
     fun ItemStack.saveFusedPokemon(pokemon: Pokemon, registryAccess: RegistryAccess) {
-        val existingData = this.getTag()
-        val tag = existingData?.copy() ?: CompoundTag()
+        val existingData = this.get(DataComponents.CUSTOM_DATA)
+        val tag = existingData?.copyTag() ?: CompoundTag()
         val rotomTag = CompoundTag()
         pokemon.saveToNBT(rotomTag)
         tag.put(ROTOM_DATA_TAG, rotomTag)
-        this.setTag(tag)
+        this.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
     }
 
     fun ItemStack.getFusedPokemon(registryAccess: RegistryAccess): Pokemon? {
-        val customData = this.getTag() ?: return null
-        val tag = customData.copy()
+        val customData = this.get(DataComponents.CUSTOM_DATA) ?: return null
+        val tag = customData.copyTag()
         if (!tag.contains(ROTOM_DATA_TAG)) return null
         return try {
             val rotomTag = tag.getCompound(ROTOM_DATA_TAG)
@@ -196,35 +216,36 @@ object SmartphoneHelper {
     }
 
     fun ItemStack.clearFusedPokemon() {
-        val existingData = this.getTag() ?: return
-        val tag = existingData.copy()
+        val existingData = this.get(DataComponents.CUSTOM_DATA) ?: return
+        val tag = existingData.copyTag()
         tag.remove(ROTOM_DATA_TAG)
         tag.remove(ROTOM_PHONE_TAG)
         tag.remove(ROTOM_PHONE_ALT_TAG)
         tag.remove(ROTOM_ACCESSORY_TAG)
         tag.remove(ROTOM_RIBBON_COLOR_TAG)
         tag.remove(ROTOM_ACCESSORY_COLOR_TAG)
-        this.setTag(tag)
+        this.remove(DataComponents.DYED_COLOR)
+        this.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
     }
 
     fun ItemStack.getRotomAccessory(): String? {
         if (!this.isRotomPhone()) return null
-        val customData = this.getTag() ?: return null
-        val tag = customData.copy()
+        val customData = this.get(DataComponents.CUSTOM_DATA) ?: return null
+        val tag = customData.copyTag()
         if (!tag.contains(ROTOM_ACCESSORY_TAG)) return null
         val acc = tag.getString(ROTOM_ACCESSORY_TAG)
         return if (acc.isNotBlank()) acc else null
     }
 
     fun ItemStack.setRotomAccessory(accessory: String?) {
-        val existingData = this.getTag()
-        val tag = existingData?.copy() ?: CompoundTag()
+        val existingData = this.get(DataComponents.CUSTOM_DATA)
+        val tag = existingData?.copyTag() ?: CompoundTag()
         if (accessory != null && accessory.isNotBlank()) {
             tag.putString(ROTOM_ACCESSORY_TAG, accessory)
         } else {
             tag.remove(ROTOM_ACCESSORY_TAG)
         }
-        this.setTag(tag)
+        this.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
     }
 
     enum class RotomGender {

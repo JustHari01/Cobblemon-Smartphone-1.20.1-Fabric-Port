@@ -3,8 +3,8 @@ package com.nbp.cobblemon_smartphone.mixin;
 import com.nbp.cobblemon_smartphone.item.SmartphoneItem;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.crafting.SmithingTransformRecipe;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class MixinSmithingTransformRecipe {
 
     private static final String UPGRADES_TAG = "cobblemon_smartphone:upgrades";
+    private static final String CUSTOM_DATA_TAG = "cobblemon_smartphone:custom_data";
     private static final String EXTRA_CAPACITY_TAG = "cobblemon_smartphone:extra_energy_capacity";
     private static final String SKIN_TAG = "cobblemon_smartphone:skin";
     private static final String SHORT_SKIN_TAG = "smartphone_skin";
@@ -27,7 +28,7 @@ public class MixinSmithingTransformRecipe {
     @Inject(method = "assemble", at = @At("HEAD"), cancellable = true)
     public void onAssemble(Container input, RegistryAccess registries,
                            CallbackInfoReturnable<ItemStack> cir) {
-        ItemStack base = input.getItem(1);
+        ItemStack base = input.getItem(0);
 
         // Only intercept if the base is a smartphone
         if (!(base.getItem() instanceof SmartphoneItem)) {
@@ -58,14 +59,15 @@ public class MixinSmithingTransformRecipe {
 
     private CompoundTag getResultCustomData() {
         if (this.result == null || this.result.isEmpty()) return null;
-        CompoundTag customData = this.result.getTag();
-        if (customData == null) return null;
-        return customData.copy();
+        CompoundTag stackTag = this.result.getTag();
+        if (stackTag == null || !stackTag.contains(CUSTOM_DATA_TAG, CompoundTag.TAG_COMPOUND)) return null;
+        return stackTag.getCompound(CUSTOM_DATA_TAG).copy();
     }
 
     private void applyRecipeData(ItemStack stack, CompoundTag recipeData) {
-        CompoundTag existingData = stack.getTag();
-        CompoundTag tag = existingData != null ? existingData.copy() : new CompoundTag();
+        CompoundTag stackTag = stack.getOrCreateTag();
+        CompoundTag tag = stackTag.contains(CUSTOM_DATA_TAG, CompoundTag.TAG_COMPOUND)
+                ? stackTag.getCompound(CUSTOM_DATA_TAG).copy() : new CompoundTag();
 
         if (recipeData.contains(UPGRADES_TAG, CompoundTag.TAG_COMPOUND)) {
             CompoundTag recipeUpgrades = recipeData.getCompound(UPGRADES_TAG);
@@ -111,6 +113,6 @@ public class MixinSmithingTransformRecipe {
             tag.put(UNLOCKED_SKINS_TAG, targetSkins);
         }
 
-        stack.setTag(tag);
+        stackTag.put(CUSTOM_DATA_TAG, tag);
     }
 }

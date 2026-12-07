@@ -1,9 +1,11 @@
 package com.nbp.cobblemon_smartphone.client
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 
 import com.cobblemon.mod.common.CobblemonSounds
 import com.nbp.cobblemon_smartphone.network.packet.RotomScanCompletePacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncRotomConfigPacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncRotomScanPacket
+import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
 import net.minecraft.client.Minecraft
 import net.minecraft.core.particles.DustParticleOptions
 import net.minecraft.core.particles.ParticleTypes
@@ -14,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 object RotomScannerClientState {
 
     data class ClientRotomConfig(
+        var enableRotom: Boolean = true,
         var enableScanner: Boolean = true,
         var enableAutoScanner: Boolean = true,
         var enableManualScanPriority: Boolean = true,
@@ -29,7 +32,15 @@ object RotomScannerClientState {
         var infiniteEnergy: Boolean = true,
         var enableSocialDataShare: Boolean = true,
         var socialDataShareChance: Double = 0.35,
-        var curiosityLanguage: String = "en"
+        var curiosityLanguage: String = "en",
+        var enableDrone: Boolean = true,
+        var droneMaxRange: Double = 32.0,
+        var droneSpeed: Double = 0.45,
+        var droneAllowPhoto: Boolean = true,
+        var droneAllowFluids: Boolean = false,
+        var droneBlockedDimensions: List<String> = emptyList(),
+        var droneEnergyPerSecond: Int = 0,
+        var enableSocial: Boolean = true
     )
 
     var clientConfig: ClientRotomConfig = ClientRotomConfig()
@@ -37,6 +48,7 @@ object RotomScannerClientState {
 
     fun updateConfig(packet: SyncRotomConfigPacket) {
         clientConfig = ClientRotomConfig(
+            enableRotom = packet.enableRotom,
             enableScanner = packet.enableScanner,
             enableAutoScanner = packet.enableAutoScanner,
             enableManualScanPriority = packet.enableManualScanPriority,
@@ -52,8 +64,22 @@ object RotomScannerClientState {
             infiniteEnergy = packet.infiniteEnergy,
             enableSocialDataShare = packet.enableSocialDataShare,
             socialDataShareChance = packet.socialDataShareChance,
-            curiosityLanguage = packet.curiosityLanguage
+            curiosityLanguage = packet.curiosityLanguage,
+            enableDrone = packet.enableDrone,
+            droneMaxRange = packet.droneMaxRange,
+            droneSpeed = packet.droneSpeed,
+            droneAllowPhoto = packet.droneAllowPhoto,
+            droneAllowFluids = packet.droneAllowFluids,
+            droneBlockedDimensions = packet.droneBlockedDimensions,
+            droneEnergyPerSecond = packet.droneEnergyPerSecond,
+            enableSocial = packet.enableSocial
         )
+    }
+
+    fun reset() {
+        activeScans.clear()
+        clientConfig = ClientRotomConfig()
+        SmartphoneHelper.syncedRotomEnabled = null
     }
 
     data class ActiveScan(
@@ -119,9 +145,9 @@ object RotomScannerClientState {
 
         // Audio feedback
         if (packet.isAlreadyRegistered) {
-            player.playSound(CobblemonSounds.PC_CLICK, 0.7f, 1.0f)
+            player.playSound(SmartphoneSoundCompat.POKEDEX_SCAN_DETAIL, 0.7f, 1.0f)
         } else {
-            player.playSound(CobblemonSounds.POKE_BALL_CAPTURE_SUCCEEDED, 0.8f, 1.0f)
+            player.playSound(SmartphoneSoundCompat.POKEDEX_SCAN_REGISTER_POKEMON, 0.8f, 1.0f)
         }
 
         // Particle burst (blue/cyan) at entity position
@@ -168,7 +194,7 @@ object RotomScannerClientState {
             // Scan loop sound and scan perimeter particles only during active SCANNING phase
             if (localScan.phase == SyncRotomScanPacket.PHASE_SCANNING) {
                 if (player.tickCount % 10 == 0) {
-                    player.playSound(CobblemonSounds.FOSSIL_MACHINE_ACTIVE_LOOP, 0.35f, 1.15f)
+                    player.playSound(SmartphoneSoundCompat.POKEDEX_SCAN_LOOP, 0.35f, 1.15f)
                 }
 
                 // Client-side blue particles around the target

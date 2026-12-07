@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft
 
 object OpenPokeInfoScreenHandler : ClientNetworkPacketHandler<OpenPokeInfoScreenPacket> {
     override fun handle(packet: OpenPokeInfoScreenPacket, client: Minecraft) {
-        val color = SmartphoneHelper.contextColor ?: SmartphoneColor.BLACK
+        val color = SmartphoneHelper.contextColor ?: packet.color
         Minecraft.getInstance().setScreen(PokeInfoScreen(color, SmartphoneHelper.contextSmartphone))
     }
 }

@@ -1,4 +1,5 @@
 package com.nbp.cobblemon_smartphone.social
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 import com.nbp.cobblemon_smartphone.util.withColor
 
 import com.cobblemon.mod.common.Cobblemon
@@ -60,6 +61,8 @@ object SmartphoneInteractionManager {
     fun sendRequest(sender: ServerPlayer, targetUuid: UUID, type: InteractionType) {
         val server = sender.server ?: return
 
+        if (!isInteractionEnabled(sender, type)) return
+
         if (sender.uuid == targetUuid) return
 
         val target = server.playerList.getPlayer(targetUuid)
@@ -76,6 +79,15 @@ object SmartphoneInteractionManager {
         if (!socialData.isMutualFollow(sender.uuid, target.uuid)) {
             sender.displayClientMessage(
                 Component.translatable("message.nbp.social.mutual_follow_required").withColor(ERROR_COLOR),
+                false
+            )
+            return
+        }
+
+        // Privacy setting: target must accept battle/trade challenges
+        if (socialData.findProfile(target.uuid)?.acceptInteractions == false) {
+            sender.displayClientMessage(
+                Component.translatable("message.nbp.social.interactions_disabled_target").withColor(ERROR_COLOR),
                 false
             )
             return
@@ -187,7 +199,7 @@ object SmartphoneInteractionManager {
     }
 
     private fun sendInvitePrompt(target: ServerPlayer, request: InteractionRequest) {
-        val sound = CobblemonSounds.PC_ON
+        val sound = SmartphoneSoundCompat.POKEDEX_OPEN
         try {
             target.playNotifySound(sound, SoundSource.PLAYERS, 0.6f, 1.2f)
         } catch (_: Throwable) {
@@ -260,6 +272,8 @@ object SmartphoneInteractionManager {
             )
             return false
         }
+
+        if (!isInteractionEnabled(acceptingPlayer, request.type)) return false
 
         val sender = server.playerList.getPlayer(request.senderUuid)
         if (sender == null) {
@@ -414,6 +428,23 @@ object SmartphoneInteractionManager {
             Component.translatable("message.nbp.social.request_declined_sender", decliningPlayer.gameProfile.name).withStyle(ChatFormatting.RED),
             false
         )
+        return true
+    }
+
+    private fun isInteractionEnabled(player: ServerPlayer, type: InteractionType): Boolean {
+        val cfg = CobblemonSmartphone.config
+        if (!cfg.features.enableSocial) {
+            player.displayClientMessage(Component.translatable("message.nbp.social.disabled").withColor(ERROR_COLOR), false)
+            return false
+        }
+        if (type == InteractionType.BATTLE && !cfg.social.enableRemoteBattle) {
+            player.displayClientMessage(Component.translatable("message.nbp.social.battle_disabled").withColor(ERROR_COLOR), false)
+            return false
+        }
+        if (type == InteractionType.TRADE && !cfg.social.enableRemoteTrade) {
+            player.displayClientMessage(Component.translatable("message.nbp.social.trade_disabled").withColor(ERROR_COLOR), false)
+            return false
+        }
         return true
     }
 

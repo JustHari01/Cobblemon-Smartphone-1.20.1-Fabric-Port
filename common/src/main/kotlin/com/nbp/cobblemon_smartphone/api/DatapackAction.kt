@@ -1,31 +1,54 @@
 package com.nbp.cobblemon_smartphone.api
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
 
 import com.cobblemon.mod.common.CobblemonSounds
+import com.nbp.cobblemon_smartphone.client.gui.DatapackScreen
 import com.nbp.cobblemon_smartphone.isModLoaded
+import com.nbp.cobblemon_smartphone.item.SmartphoneColor
 import com.nbp.cobblemon_smartphone.network.packet.ExecuteDatapackActionPacket
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
 import net.minecraft.client.Minecraft
 import net.minecraft.resources.ResourceLocation
 
 class DatapackAction(private val definition: DatapackActionDefinition) : SmartphoneAction {
+    val requireUpgrade: String?
+        get() = definition.requireUpgrade
+
+    val requireMod: String?
+        get() = definition.requireMod
+
     override val id: String
         get() = definition.id
 
     override val texture: ResourceLocation
-        get() {
-            val parts = definition.texture.split(":", limit = 2)
-            return ResourceLocation(parts[0], parts[1])
-        }
+        get() = parseTextureOrFallback(definition.texture)
 
     override val hoverTexture: ResourceLocation
-        get() {
-            val parts = definition.hoverTexture.split(":", limit = 2)
-            return ResourceLocation(parts[0], parts[1])
+        get() = parseTextureOrFallback(definition.hoverTexture)
+
+    private fun parseTextureOrFallback(raw: String?): ResourceLocation {
+        if (!raw.isNullOrBlank()) {
+            ResourceLocation.tryParse(raw)?.let { return it }
         }
+        return FALLBACK_TEXTURE
+    }
+
+    companion object {
+        private val FALLBACK_TEXTURE = ResourceLocation(
+            "cobblemon_smartphone",
+            "textures/gui/buttons/app_store.png"
+        )
+    }
 
     override fun onClick() {
         val player = Minecraft.getInstance().player ?: return
-        player.playSound(CobblemonSounds.GUI_CLICK, 0.5f, 1f)
+        player.playSound(SmartphoneSoundCompat.POKEDEX_CLICK, 0.5f, 1f)
+        val screenTarget = definition.openScreen
+        if (!screenTarget.isNullOrBlank()) {
+            val color = SmartphoneHelper.contextColor ?: SmartphoneColor.RED
+            DatapackScreen.openTargetScreen(color, SmartphoneHelper.contextSmartphone, screenTarget)
+            return
+        }
         ExecuteDatapackActionPacket(id).sendToServer()
         Minecraft.getInstance().setScreen(null)
     }

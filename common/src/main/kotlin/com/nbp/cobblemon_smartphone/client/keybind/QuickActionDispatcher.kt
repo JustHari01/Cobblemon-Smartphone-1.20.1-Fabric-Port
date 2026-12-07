@@ -47,7 +47,7 @@ object QuickActionDispatcher {
         SmartphoneHelper.contextSmartphone = smartphoneStack
         SmartphoneHelper.contextColor = color
         if (color != null) {
-            PokedexAction.requestedColor = color
+            PokedexAction.requestedPokedexType = color
         }
 
         try {

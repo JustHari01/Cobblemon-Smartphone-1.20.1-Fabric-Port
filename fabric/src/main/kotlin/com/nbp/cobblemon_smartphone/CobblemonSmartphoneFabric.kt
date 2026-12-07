@@ -1,6 +1,7 @@
 package com.nbp.cobblemon_smartphone
 
 import com.nbp.cobblemon_smartphone.api.DatapackActionLoader
+import com.nbp.cobblemon_smartphone.command.SmartphoneCommands
 import com.nbp.cobblemon_smartphone.command.SocialCommands
 import com.nbp.cobblemon_smartphone.compat.SmartphoneCompatManager
 import com.nbp.cobblemon_smartphone.compat.tomsstorage.TomsStorageRemoteSession
@@ -8,6 +9,7 @@ import com.nbp.cobblemon_smartphone.client.ResourcePackActivationBehavior
 import com.nbp.cobblemon_smartphone.network.packet.SyncActionOrderPacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncedActionData
 import com.nbp.cobblemon_smartphone.network.packet.SyncDatapackActionsPacket
+import com.nbp.cobblemon_smartphone.network.packet.SyncDatapackScreensPacket
 import com.nbp.cobblemon_smartphone.energy.ElectricPokemonCharger
 import com.nbp.cobblemon_smartphone.network.packet.SyncEnergyConfigPacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncHiddenActionsPacket
@@ -19,6 +21,7 @@ import com.nbp.cobblemon_smartphone.network.packet.SocialCapabilitiesPacket
 import com.nbp.cobblemon_smartphone.registry.CobblemonSmartphoneGpsItems
 import com.nbp.cobblemon_smartphone.network.packet.SyncThemePacket
 import com.nbp.cobblemon_smartphone.registry.CobblemonSmartphoneItems
+import com.nbp.cobblemon_smartphone.registry.CobblemonSmartphoneRecipeSerializers
 import com.nbp.cobblemon_smartphone.server.RotomServerManager
 import com.nbp.cobblemon_smartphone.social.CallManager
 import com.nbp.cobblemon_smartphone.social.SocialData
@@ -30,8 +33,8 @@ import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
 import com.nbp.cobblemon_smartphone.util.SocialMuteStorage
 import com.nbp.cobblemon_smartphone.util.ThemeStorage
 import net.fabricmc.api.ModInitializer
-import com.cobblemon.mod.fabric.net.CobblemonFabricNetworkManager
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
@@ -46,11 +49,11 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.item.ItemStack
 
 class CobblemonSmartphoneFabric : ModInitializer, Implementation {
-    override val networkManager = CobblemonFabricNetworkManager
+    override val networkManager = CobblemonSmartphoneFabricNetworkManager
 
     override fun onInitialize() {
         CobblemonSmartphone.init(this)
-        CobblemonSmartphoneFabricNetworkManager.registerServerHandlers()
+        networkManager.registerServerBound()
 
         SmartphoneHelper.getSmartphoneImpl = { player -> SmartphoneCompatManager.getSmartphone(player) }
 
@@ -82,20 +85,33 @@ class CobblemonSmartphoneFabric : ModInitializer, Implementation {
                     def.requireUpgrade,
                     def.requireMod,
                     def.cooldownSeconds,
-                    def.patchouliBook
+                    def.patchouliBook,
+                    def.openScreen
                 )
             }
             SyncDatapackActionsPacket(data).sendToPlayer(handler.player)
+            SyncDatapackScreensPacket(com.nbp.cobblemon_smartphone.ui.datapack.DatapackScreenLoader.getSyncPayloads())
+                .sendToPlayer(handler.player)
             com.nbp.cobblemon_smartphone.network.packet.SyncSmartphoneSkinsPacket(
                 com.nbp.cobblemon_smartphone.skin.DatapackSkinLoader.getSkins()
             ).sendToPlayer(handler.player)
             SyncActionOrderPacket(ActionOrderStorage.read(handler.player)).sendToPlayer(handler.player)
             SyncHiddenActionsPacket(HiddenActionsStorage.read(handler.player)).sendToPlayer(handler.player)
             SyncQuickActionsPacket(QuickActionBindingsStorage.read(handler.player)).sendToPlayer(handler.player)
+            com.nbp.cobblemon_smartphone.network.packet.SyncNotesPacket(
+                com.nbp.cobblemon_smartphone.util.NotesStorage.read(handler.player)
+            ).sendToPlayer(handler.player)
+            com.nbp.cobblemon_smartphone.network.packet.SyncPersonalCalendarPacket(
+                com.nbp.cobblemon_smartphone.calendar.CalendarPersonalStorage.read(handler.player),
+                handler.player.hasPermissions(com.nbp.cobblemon_smartphone.calendar.CalendarServerData.OP_PERMISSION_LEVEL)
+            ).sendToPlayer(handler.player)
+            com.nbp.cobblemon_smartphone.network.packet.SyncServerCalendarPacket(
+                com.nbp.cobblemon_smartphone.calendar.CalendarServerData.get(_server).listEvents()
+            ).sendToPlayer(handler.player)
             // DMs received while offline are already persisted; this lights up the badge on login.
             SyncUnreadPacket(SocialData.get(_server).totalUnreadFor(handler.player.uuid))
                 .sendToPlayer(handler.player)
-            SyncSocialMutePacket(SocialMuteStorage.read(handler.player)).sendToPlayer(handler.player)
+            SyncSocialMutePacket(SocialMuteStorage.readPrefs(handler.player)).sendToPlayer(handler.player)
             SyncMutedPlayersPacket(MutedPlayersStorage.read(handler.player).toList()).sendToPlayer(handler.player)
             val savedTheme = ThemeStorage.read(handler.player)
             if (savedTheme.isNotBlank()) {
@@ -109,10 +125,24 @@ class CobblemonSmartphoneFabric : ModInitializer, Implementation {
 
         // End any call a player was in when they disconnect, restoring the other side's voice group.
         ServerPlayConnectionEvents.DISCONNECT.register { handler, server ->
-            CallManager.onLogout(server, handler.player)
-            TomsStorageRemoteSession.onLogout(handler.player)
-            RotomServerManager.onPlayerDisconnect(handler.player)
-            com.nbp.cobblemon_smartphone.social.SmartphoneInteractionManager.onLogout(handler.player)
+            val player = handler.player
+            CallManager.onLogout(server, player)
+            TomsStorageRemoteSession.onLogout(player)
+            RotomServerManager.onPlayerDisconnect(player)
+            com.nbp.cobblemon_smartphone.server.RotomAutoScannerManager.clearPlayerCooldowns(player.uuid)
+            com.nbp.cobblemon_smartphone.social.SmartphoneInteractionManager.onLogout(player)
+            com.nbp.cobblemon_smartphone.social.SocialPhotoManager.onPlayerDisconnect(player.uuid)
+            com.nbp.cobblemon_smartphone.network.handler.RequestGpsSearchHandler.cancelForPlayer(player.uuid)
+            com.nbp.cobblemon_smartphone.ui.datapack.DatapackScreenExecutor.onPlayerDisconnect(player.uuid)
+            com.nbp.cobblemon_smartphone.network.handler.ExecuteDatapackActionHandler.onPlayerDisconnect(player.uuid)
+        }
+        ServerLifecycleEvents.SERVER_STOPPING.register { _ ->
+            com.nbp.cobblemon_smartphone.network.handler.RequestGpsSearchHandler.clearAll()
+            RotomServerManager.clearAll()
+            com.nbp.cobblemon_smartphone.server.RotomAutoScannerManager.clearAll()
+            com.nbp.cobblemon_smartphone.social.SocialPhotoManager.clearAll()
+            com.nbp.cobblemon_smartphone.ui.datapack.DatapackScreenExecutor.clearAll()
+            com.nbp.cobblemon_smartphone.network.handler.ExecuteDatapackActionHandler.clearAll()
         }
         // Fabric API has no generic "container closed" event, so a per-tick poll (see
         // TomsStorageRemoteSession.tick) is what closes out the remote-access bypass once the
@@ -122,6 +152,28 @@ class CobblemonSmartphoneFabric : ModInitializer, Implementation {
             TomsStorageRemoteSession.tick(server)
             ElectricPokemonCharger.tick(server)
             RotomServerManager.tick(server)
+        }
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, _, success ->
+            if (!success) return@register
+            val actionData = DatapackActionLoader.getDefinitions().map { def ->
+                SyncedActionData(
+                    def.id,
+                    def.texture,
+                    def.hoverTexture,
+                    def.requireUpgrade,
+                    def.requireMod,
+                    def.cooldownSeconds,
+                    def.patchouliBook,
+                    def.openScreen
+                )
+            }
+            val screensPayload = com.nbp.cobblemon_smartphone.ui.datapack.DatapackScreenLoader.getSyncPayloads()
+            val skinsPayload = com.nbp.cobblemon_smartphone.skin.DatapackSkinLoader.getSkins()
+            server.playerList.players.forEach { p ->
+                SyncDatapackActionsPacket(actionData).sendToPlayer(p)
+                SyncDatapackScreensPacket(screensPayload).sendToPlayer(p)
+                com.nbp.cobblemon_smartphone.network.packet.SyncSmartphoneSkinsPacket(skinsPayload).sendToPlayer(p)
+            }
         }
         ServerTickEvents.END_SERVER_TICK.register(ServerTickEvents.EndTick(CallManager::tick))
     }
@@ -140,14 +192,22 @@ class CobblemonSmartphoneFabric : ModInitializer, Implementation {
         )
     }
 
+    override fun registerRecipeSerializers() {
+        CobblemonSmartphoneRecipeSerializers.register { resourceLocation, serializer ->
+            Registry.register(CobblemonSmartphoneRecipeSerializers.registry, resourceLocation, serializer)
+        }
+    }
+
     override fun registerCommands() {
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
             SocialCommands.register(dispatcher)
+            SmartphoneCommands.register(dispatcher)
         }
     }
 
     override fun registerReloadListeners() {
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(DatapackActionReloadListenerWrapper())
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(DatapackSkinReloadListenerWrapper())
+        ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(DatapackScreenReloadListenerWrapper())
     }
 }

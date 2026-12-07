@@ -5,5 +5,5 @@
   "order": 100,
   "icon": "cobblemon_smartphone:gui/slot/slot_smartphone",
   "validators": [],
-  "drop_rule": "default"
+  "drop_rule": "DEFAULT"
 }

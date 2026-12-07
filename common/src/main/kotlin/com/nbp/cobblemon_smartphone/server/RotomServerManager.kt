@@ -1,6 +1,7 @@
 package com.nbp.cobblemon_smartphone.server
+import com.nbp.cobblemon_smartphone.util.SmartphoneSoundCompat
+import com.nbp.cobblemon_smartphone.util.withColor
 
-import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.CobblemonSounds
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
 import com.cobblemon.mod.common.api.pokemon.stats.Stats
@@ -17,10 +18,11 @@ import com.nbp.cobblemon_smartphone.network.packet.SyncRotomRadarPacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncRotomSocialSessionPacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncSmartphoneOpenStatePacket
 import com.nbp.cobblemon_smartphone.rotom.RotomRadarConfig
-import com.nbp.cobblemon_smartphone.social.SmartphoneDexData
 import com.nbp.cobblemon_smartphone.rotom.RotomRadarStorage
 import com.nbp.cobblemon_smartphone.rotom.RotomTarget
+import com.nbp.cobblemon_smartphone.server.RotomResearchData
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
+import com.nbp.cobblemon_smartphone.util.RotomScannerHelper
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper.clearFusedPokemon
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper.getBowtieDyeColor
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper.getFusedPokemon
@@ -79,6 +81,22 @@ object RotomServerManager {
     private val playerToSession = ConcurrentHashMap<UUID, UUID>()
     private val playerCooldowns = ConcurrentHashMap<UUID, Long>()
     private val clusterCheckCooldowns = ConcurrentHashMap<UUID, Long>()
+
+    fun clearAll() {
+        openPlayers.clear()
+        horizontalPlayers.clear()
+        selfiePlayers.clear()
+        photoPlayers.clear()
+        playerConfigs.clear()
+        alertCooldowns.clear()
+        equippedSnapshots.clear()
+        activeSocialSessions.clear()
+        playerToSession.clear()
+        playerCooldowns.clear()
+        clusterCheckCooldowns.clear()
+        tickCounter = 0
+        RotomDroneServerManager.clearAll()
+    }
 
     fun updatePlayerConfig(playerUuid: UUID, config: RotomRadarConfig) {
         playerConfigs[playerUuid] = config
@@ -174,10 +192,12 @@ object RotomServerManager {
         val config = RotomRadarStorage.read(player)
         playerConfigs[player.uuid] = config
         SyncRotomRadarPacket(config).sendToPlayer(player)
+        RotomDroneServerManager.onPlayerJoin(player)
     }
 
     fun onPlayerDisconnect(player: ServerPlayer) {
         RotomAutoScannerManager.onPlayerDisconnect(player)
+        RotomDroneServerManager.onPlayerDisconnect(player)
         playerConfigs.remove(player.uuid)
         equippedSnapshots.remove(player.uuid)
         val prefix = "${player.uuid}:"
@@ -252,12 +272,14 @@ object RotomServerManager {
     private fun updateEquippedRotomsAndSocialSessions(server: MinecraftServer, now: Long) {
         val players = server.playerList.players
 
+        val rotomEnabled = CobblemonSmartphone.config.features.enableRotom
+
         // 1. Sincronizar estado de Smartphone / Rotom Phone equipado/inventário de cada jogador
         val playersWithRotom = mutableListOf<ServerPlayer>()
         for (player in players) {
-            val rotomStack = SmartphoneHelper.getEquippedRotomPhone(player)
+            val rotomStack = if (rotomEnabled) SmartphoneHelper.getEquippedRotomPhone(player) else null
             val stack = rotomStack ?: SmartphoneHelper.getSmartphone(player)
-            val isRotom = stack?.isRotomPhone() == true
+            val isRotom = rotomEnabled && stack?.isRotomPhone() == true
             val snapshot = if (stack != null && player.isAlive && !player.isInvisible) {
                 if (isRotom) {
                     playersWithRotom.add(player)
@@ -290,7 +312,7 @@ object RotomServerManager {
         val playersByUuid = playersWithRotom.associateBy { it.uuid }
 
         // 2. Validar sessões sociais ativas em grupo (se desativado no config, encerra e ignora)
-        if (!CobblemonSmartphone.config.rotom.enableSocialInteractions) {
+        if (!rotomEnabled || !CobblemonSmartphone.config.rotom.enableSocialInteractions) {
             if (activeSocialSessions.isNotEmpty()) {
                 activeSocialSessions.clear()
                 playerToSession.clear()
@@ -306,7 +328,7 @@ object RotomServerManager {
             val invalidParticipants = mutableListOf<UUID>()
             for (pUuid in session.participants) {
                 val p = playersByUuid[pUuid]
-                val isBusy = openPlayers.contains(pUuid) || RotomAutoScannerManager.isPlayerInDialogueOrScanning(pUuid)
+                val isBusy = openPlayers.contains(pUuid) || RotomAutoScannerManager.isPlayerInDialogueOrScanning(pUuid) || RotomDroneServerManager.isPlayerInDrone(pUuid)
                 val valid = p != null &&
                     !isBusy &&
                     !p.isSleeping &&
@@ -379,7 +401,7 @@ object RotomServerManager {
         for (session in activeSocialSessions.values) {
             for (candidate in playersWithRotom) {
                 if (playerToSession.containsKey(candidate.uuid)) continue
-                val isBusy = openPlayers.contains(candidate.uuid) || RotomAutoScannerManager.isPlayerInDialogueOrScanning(candidate.uuid)
+                val isBusy = openPlayers.contains(candidate.uuid) || RotomAutoScannerManager.isPlayerInDialogueOrScanning(candidate.uuid) || RotomDroneServerManager.isPlayerInDrone(candidate.uuid)
                 if (isBusy || candidate.isSleeping) continue
                 if (now < playerCooldowns.getOrDefault(candidate.uuid, 0L)) continue
 
@@ -412,6 +434,7 @@ object RotomServerManager {
             !playerToSession.containsKey(p.uuid) &&
             !openPlayers.contains(p.uuid) &&
             !RotomAutoScannerManager.isPlayerInDialogueOrScanning(p.uuid) &&
+            !RotomDroneServerManager.isPlayerInDrone(p.uuid) &&
             !p.isSleeping &&
             now >= playerCooldowns.getOrDefault(p.uuid, 0L)
         }
@@ -508,8 +531,13 @@ object RotomServerManager {
     fun tick(server: MinecraftServer) {
         tickCounter++
 
-        // Auto Pokédex Scanner ticks every single tick
-        RotomAutoScannerManager.tick(server)
+        val rotomEnabled = CobblemonSmartphone.config.features.enableRotom
+
+        // Auto Pokédex Scanner & Rotom Drone tick every single tick
+        RotomDroneServerManager.tick(server)
+        if (rotomEnabled) {
+            RotomAutoScannerManager.tick(server)
+        }
 
         if (tickCounter % 20 != 0) return
 
@@ -521,6 +549,8 @@ object RotomServerManager {
             playerCooldowns.entries.removeIf { it.value < now }
             clusterCheckCooldowns.entries.removeIf { it.value < now }
         }
+
+        if (!rotomEnabled) return
 
         for (player in server.playerList.players) {
             // Verifica se o jogador possui um Rotom Phone equipado/em mãos/inventário
@@ -551,7 +581,7 @@ object RotomServerManager {
                     alertCooldowns[alertKey] = now + 60_000L // 60 segundos de cooldown por entidade
 
                     val dist = player.distanceTo(entity).toInt()
-                    val ivTotal = Stats.PERMANENT.sumOf { stat -> pokemon.ivs.getOrDefault(stat) }
+                    val ivTotal = RotomScannerHelper.getEffectiveBattleTotal(pokemon)
                     val ivPercent = (ivTotal * 100) / 186
 
                     RotomAlertPacket(
@@ -578,7 +608,7 @@ object RotomServerManager {
         val pokemonSpecies = pokemon.species.resourceIdentifier.path.lowercase()
         val pokemonSpeciesName = pokemon.species.name.lowercase()
         val pokemonNature = pokemon.nature.name.path.lowercase()
-        val ivTotal = Stats.PERMANENT.sumOf { stat -> pokemon.ivs.getOrDefault(stat) }
+        val ivTotal = RotomScannerHelper.getEffectiveBattleTotal(pokemon)
         val ivPercent = (ivTotal * 100) / 186
 
         for (target in targets) {
@@ -636,15 +666,17 @@ object RotomServerManager {
 
         var anyShared = false
 
-        val dexData = SmartphoneDexData.get(server)
         for (recipient in participants) {
-            val recipientDex = dexData.seenSpecies(recipient.uuid)
+            val recipientResearch = RotomResearchData.get(server)
             val potentialDonors = participants.filter { it.uuid != recipient.uuid }
 
             val candidates = mutableListOf<Pair<ServerPlayer, net.minecraft.resources.ResourceLocation>>()
             for (donor in potentialDonors) {
-                for (speciesId in dexData.seenSpecies(donor.uuid)) {
-                    if (speciesId !in recipientDex && PokemonSpecies.getByIdentifier(speciesId) != null) {
+                val donorResearch = RotomResearchData.get(server)
+                for (speciesKey in donorResearch.speciesSeenBy(donor.uuid)) {
+                    if (recipientResearch.hasSeen(recipient.uuid, speciesKey)) continue
+                    val speciesId = net.minecraft.resources.ResourceLocation.tryParse(speciesKey) ?: continue
+                    if (PokemonSpecies.getByIdentifier(speciesId) != null) {
                         candidates.add(donor to speciesId)
                     }
                 }
@@ -653,10 +685,11 @@ object RotomServerManager {
             if (candidates.isNotEmpty()) {
                 val (chosenDonor, chosenSpeciesId) = candidates.random()
                 val species = PokemonSpecies.getByIdentifier(chosenSpeciesId)
-                dexData.recordEncounter(recipient, chosenSpeciesId)
 
-                recipient.playNotifySound(CobblemonSounds.POKE_BALL_CAPTURE_SUCCEEDED, SoundSource.PLAYERS, 1.0f, 1.0f)
-                chosenDonor.playNotifySound(CobblemonSounds.GUI_CLICK, SoundSource.PLAYERS, 0.8f, 1.2f)
+                recipientResearch.markSeen(recipient.uuid, chosenSpeciesId.toString())
+
+                recipient.playNotifySound(SmartphoneSoundCompat.POKEDEX_SCAN_REGISTER_POKEMON, SoundSource.PLAYERS, 1.0f, 1.0f)
+                chosenDonor.playNotifySound(SmartphoneSoundCompat.POKEDEX_CLICK, SoundSource.PLAYERS, 0.8f, 1.2f)
 
                 val speciesDisplayName = species?.translatedName ?: Component.literal(chosenSpeciesId.path.replaceFirstChar { it.uppercase() })
 
@@ -692,7 +725,21 @@ object RotomServerManager {
         }
     }
 
+    private fun giveOrDropItem(player: ServerPlayer, stack: ItemStack) {
+        if (stack.isEmpty) return
+        if (!player.inventory.add(stack)) {
+            player.drop(stack, false)
+        }
+    }
+
     fun fuseRotom(player: ServerPlayer, entityUuid: UUID): Boolean {
+        if (!CobblemonSmartphone.config.features.enableRotom) {
+            player.displayClientMessage(
+                Component.translatable("message.nbp.rotom.disabled").withColor(0xfd0100),
+                true
+            )
+            return false
+        }
         val level = player.serverLevel()
         val entity = level.getEntity(entityUuid) as? PokemonEntity ?: return false
         if (!entity.isAlive || entity.isBattling || player.isInBattle()) return false
@@ -729,13 +776,19 @@ object RotomServerManager {
             return false
         }
 
-        // Return the held item; Cobblemon 1.20.1 has no separate cosmetic-item API.
-        val heldItem = rotomInParty.heldItem()
-        if (!heldItem.isEmpty) {
-            if (!player.inventory.add(heldItem.copy())) {
-                player.drop(heldItem.copy(), false)
-            }
+        // Cobblemon 1.20.1 has no cosmetic-item API; preserve the held item before fusing.
+        val heldItem = rotomInParty.removeHeldItem()
+        val cosmeticItem = ItemStack.EMPTY
+
+        if (!party.remove(rotomInParty)) {
+            giveOrDropItem(player, heldItem)
+            giveOrDropItem(player, cosmeticItem)
+            return false
         }
+
+        giveOrDropItem(player, heldItem)
+        giveOrDropItem(player, cosmeticItem)
+
         // Save full Rotom Pokemon data into the smartphone
         phoneStack.saveFusedPokemon(rotomInParty, level.registryAccess())
         phoneStack.setRotomPhone(true)
@@ -745,8 +798,6 @@ object RotomServerManager {
         val eyePos = entity.eyePosition
         val blockPos = entity.blockPosition()
 
-        // Remove from party and discard entity
-        party.remove(rotomInParty)
         entity.discard()
 
         level.playSound(

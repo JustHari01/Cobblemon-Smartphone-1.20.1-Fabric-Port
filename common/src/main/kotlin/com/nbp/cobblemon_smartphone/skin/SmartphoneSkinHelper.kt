@@ -5,13 +5,14 @@ import com.nbp.cobblemon_smartphone.theme.SmartphoneTheme
 import com.nbp.cobblemon_smartphone.theme.SmartphoneThemeHelper
 import com.nbp.cobblemon_smartphone.upgrade.hasUpgrade
 import com.nbp.cobblemon_smartphone.util.SmartphoneHelper
+import com.nbp.cobblemon_smartphone.compat.itemstack.*
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.item.ItemStack
 
 fun ItemStack.getSkinId(): String? {
-    val customData = this.getTag() ?: return null
-    val tag = customData.copy()
+    val customData = this.get(DataComponents.CUSTOM_DATA) ?: return null
+    val tag = customData.copyTag()
     val namespaced = tag.getString(SmartphoneSkinHelper.SKIN_TAG).takeIf { it.isNotBlank() }
     if (namespaced != null) return namespaced
     val short = tag.getString(SmartphoneSkinHelper.SHORT_SKIN_TAG).takeIf { it.isNotBlank() }
@@ -20,8 +21,8 @@ fun ItemStack.getSkinId(): String? {
 }
 
 fun ItemStack.setSkinId(skinId: String?) {
-    val customData = this.getTag()
-    val tag = customData?.copy() ?: CompoundTag()
+    val customData = this.get(DataComponents.CUSTOM_DATA)
+    val tag = customData?.copyTag() ?: CompoundTag()
     if (skinId.isNullOrBlank() || skinId == SmartphoneSkin.DEFAULT_ID) {
         tag.remove(SmartphoneSkinHelper.SKIN_TAG)
         tag.remove(SmartphoneSkinHelper.SHORT_SKIN_TAG)
@@ -29,9 +30,9 @@ fun ItemStack.setSkinId(skinId: String?) {
         tag.putString(SmartphoneSkinHelper.SKIN_TAG, skinId)
     }
     if (tag.isEmpty) {
-        this.setTag(null)
+        this.remove(DataComponents.CUSTOM_DATA)
     } else {
-        this.setTag(tag)
+        this.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
     }
 }
 
@@ -41,16 +42,16 @@ fun ItemStack.isSkinUnlocked(skin: SmartphoneSkin): Boolean {
     if (skin.requiredUpgrade != null && this.hasUpgrade(skin.requiredUpgrade)) return true
     if (this.getSkinId() == skin.id) return true
 
-    val customData = this.getTag() ?: return false
-    val tag = customData.copy()
+    val customData = this.get(DataComponents.CUSTOM_DATA) ?: return false
+    val tag = customData.copyTag()
     if (!tag.contains(SmartphoneSkinHelper.UNLOCKED_SKINS_TAG, CompoundTag.TAG_COMPOUND.toInt())) return false
     return tag.getCompound(SmartphoneSkinHelper.UNLOCKED_SKINS_TAG).getBoolean(skin.id)
 }
 
 fun ItemStack.unlockSkin(skinId: String) {
     if (skinId.isBlank() || skinId == SmartphoneSkin.DEFAULT_ID) return
-    val customData = this.getTag()
-    val tag = customData?.copy() ?: CompoundTag()
+    val customData = this.get(DataComponents.CUSTOM_DATA)
+    val tag = customData?.copyTag() ?: CompoundTag()
     val unlocked = if (tag.contains(SmartphoneSkinHelper.UNLOCKED_SKINS_TAG, CompoundTag.TAG_COMPOUND.toInt())) {
         tag.getCompound(SmartphoneSkinHelper.UNLOCKED_SKINS_TAG)
     } else {
@@ -58,7 +59,7 @@ fun ItemStack.unlockSkin(skinId: String) {
     }
     unlocked.putBoolean(skinId, true)
     tag.put(SmartphoneSkinHelper.UNLOCKED_SKINS_TAG, unlocked)
-    this.setTag(tag)
+    this.set(DataComponents.CUSTOM_DATA, CustomData.of(tag))
 }
 
 object SmartphoneSkinHelper {

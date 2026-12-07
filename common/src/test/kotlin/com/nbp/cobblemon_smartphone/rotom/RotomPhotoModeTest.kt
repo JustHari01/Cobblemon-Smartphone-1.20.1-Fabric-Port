@@ -5,15 +5,15 @@ import com.nbp.cobblemon_smartphone.network.packet.SetSmartphoneOpenStatePacket
 import com.nbp.cobblemon_smartphone.network.packet.SyncSmartphoneOpenStatePacket
 import io.netty.buffer.Unpooled
 import net.minecraft.core.RegistryAccess
-import net.minecraft.network.FriendlyByteBuf
+import net.minecraft.network.RegistryFriendlyByteBuf
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class RotomPhotoModeTest {
 
-    private fun createBuf(): FriendlyByteBuf {
-        return FriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY)
+    private fun createBuf(): RegistryFriendlyByteBuf {
+        return RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY)
     }
 
     @Test

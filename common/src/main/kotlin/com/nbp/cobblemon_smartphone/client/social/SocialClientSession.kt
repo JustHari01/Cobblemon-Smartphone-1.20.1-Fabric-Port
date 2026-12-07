@@ -5,11 +5,14 @@ object SocialClientSession {
     data class Capabilities(
         val enabled: Boolean = false,
         val callsEnabled: Boolean = false,
+        val battleEnabled: Boolean = false,
+        val tradeEnabled: Boolean = false,
         val maxPostLength: Int = 280,
         val maxMessageLength: Int = 280,
         val postCooldownSeconds: Int = 30,
         val messageCooldownSeconds: Int = 1,
-        val threadPageSize: Int = 30
+        val threadPageSize: Int = 30,
+        val allowCustomDisplayNames: Boolean = true
     )
 
     var capabilities = Capabilities()
@@ -23,8 +26,12 @@ object SocialClientSession {
         capabilities = Capabilities()
         SocialFeedCache.clear()
         SocialDmCache.clear()
+        SocialCommentCache.clear()
+        SocialProfileCache.clear()
+        SocialNotificationCache.clear()
+        SocialPhotoClient.clear()
         CallState.reset()
-        SocialMute.set(false)
+        SocialMute.reset()
         MutedPlayers.set(emptyList())
         SocialMutationState.clear()
     }
