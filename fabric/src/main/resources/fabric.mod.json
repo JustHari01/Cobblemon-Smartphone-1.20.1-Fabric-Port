@@ -10,7 +10,7 @@
     "JustHari01 (port)"
   ],
   "contact": {
-    "homepage": "https://modrinth.com/mod/cobblemon-smartphone",
+    "homepage": "https://github.com/JustHari01/Cobblemon-Smartphone-1.20.1-Fabric-Port",
     "sources": "https://github.com/JustHari01/Cobblemon-Smartphone-1.20.1-Fabric-Port",
     "issues": "https://github.com/JustHari01/Cobblemon-Smartphone-1.20.1-Fabric-Port/issues"
   },
@@ -44,7 +44,7 @@
     "cobblemon": ">=1.5.2"
   },
   "suggests": {
-    "trinkets": ">=3.10.0",
+    "trinkets": ">=3.7.2",
     "accessories": "*",
     "cobblenav": "*",
     "cobbledollars": "*",
